@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Brickford</title>
+<meta name="description" content="Build an old town or a modern city from bricks, and visit your friends' cities.">
+<meta property="og:title" content="Brickford"><meta property="og:description" content="Build a city from bricks and visit your friends' cities."><meta property="og:image" content="/thumb.jpg"><meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='11' width='26' height='17' rx='2' fill='%230a5ea8'/%3E%3Crect x='6' y='6' width='8' height='6' rx='1' fill='%230a5ea8'/%3E%3Crect x='18' y='6' width='8' height='6' rx='1' fill='%230a5ea8'/%3E%3C/svg%3E">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/","rapier":"./vendor/rapier.js"}}</script>
+<style>
+@font-face{font-family:Rubik;src:url(vendor/rubik.woff2);font-weight:300 900}
+:root{color-scheme:light;--ink:#14212c;--soft:#50626f;--paper:#fff;--sheet:#d3e8f4;--line:#9cc3da;--blue:#0a5ea8;--red:#c22a20;--green:#1c7a43}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0;overflow:hidden;background:#a9cbe0;color:var(--ink);font:400 15px/1.4 Rubik,system-ui,sans-serif;user-select:none;-webkit-user-select:none}
+#view{position:fixed;inset:0;width:100%;height:100%;touch-action:none;outline:0}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:var(--paper);border-radius:9px;min-height:40px;padding:8px 13px;touch-action:manipulation}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+button[aria-pressed=true]{background:var(--blue);color:#fff}
+svg{width:18px;height:18px;fill:currentColor;flex:none}
+b,h1,h3{font-weight:600}
+.play #title,.visit #title,.title .hud,.visit #dock,.visit #left,.visit #right,.visit #speeds,.visit #gear,.visit #wx,.visit #side,.play #visitbar,.visit .coin,.visit #info .row button:not([data-x=close]){display:none!important}
+#load{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:9px 16px;border-radius:9px;z-index:9}
+/* title */
+#title{position:fixed;inset:0 auto 0 0;width:min(430px,100%);padding:max(26px,env(safe-area-inset-top)) 26px 26px;background:var(--sheet);overflow:auto;display:flex;flex-direction:column;gap:18px}
+#title h1{font-size:52px;line-height:1;margin:4px 0 0;font-weight:700}
+#title p{margin:0;max-width:36ch}
+#title fieldset{border:0;padding:0;margin:0}
+#title legend,#title label{font-weight:600;margin-bottom:7px;padding:0;display:block}
+.eras{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.eras button{text-align:left;padding:12px 13px;border:2px solid var(--line)}
+.eras button[aria-pressed=true]{border-color:var(--blue)}
+.eras b{display:block;font-size:18px}
+#skies{display:flex;flex-wrap:wrap;gap:7px}
+#skies button,#wmenu button{display:flex;align-items:center;gap:7px}
+#name{width:100%;min-height:44px;border:2px solid var(--line);border-radius:9px;padding:8px 12px;font-size:17px;background:#fff;user-select:text;-webkit-user-select:text}
+#go,#cont{font-weight:600;font-size:18px;min-height:52px}
+#go{background:var(--ink);color:#fff}
+/* hud */
+.hud{pointer-events:none}.hud>*{pointer-events:auto}
+#bar{position:fixed;top:max(12px,env(safe-area-inset-top));left:12px;right:12px;display:flex;gap:8px;align-items:flex-start;pointer-events:none}
+#bar>*{pointer-events:auto}
+.stat,.box{background:var(--paper);border-radius:9px;padding:7px 13px;line-height:1.2;min-height:46px}
+.stat b{display:block;font-size:18px;font-variant-numeric:tabular-nums}
+.stat span{font-size:13px;color:var(--soft)}
+.stat.bad b,.bad{color:var(--red)!important}
+.gap{flex:1}
+#speeds{display:flex;padding:3px;gap:2px}#speeds button{padding:6px 10px;font-weight:600;min-width:38px}
+#wx{display:flex;align-items:center;gap:8px;min-height:46px}
+.menu{position:fixed;top:68px;right:12px;background:var(--paper);border-radius:11px;padding:8px;z-index:6;display:grid;gap:3px;min-width:220px}
+.menu label{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:7px 8px;min-height:40px}
+.menu select{border:2px solid var(--line);border-radius:7px;padding:4px;background:#fff}
+#left{position:fixed;left:12px;top:72px;width:226px;display:grid;gap:10px}
+.panel{background:var(--paper);border-radius:11px;padding:11px 13px}
+.panel h2{font-size:15px;font-weight:600;margin:0 0 8px;display:flex;justify-content:space-between}
+.need{display:grid;grid-template-columns:18px 1fr auto;gap:2px 8px;align-items:center;padding:4px 0}
+.need em{font-style:normal;font-variant-numeric:tabular-nums;color:var(--soft);font-size:14px}
+.need i{grid-column:1/-1;height:7px;border-radius:4px;background:#dfe9ef;position:relative;overflow:hidden}
+.need u{display:block;height:100%;background:var(--green);transition:width .4s}
+.need s{position:absolute;left:66.6%;top:0;bottom:0;width:2px;background:var(--ink)}
+.need small{grid-column:1/-1;font-size:13px;color:var(--soft)}
+.need.low{color:var(--red)}.need.low u{background:var(--red)}
+#taxes{display:flex;align-items:center;gap:9px;margin-top:6px}#taxes input{flex:1;min-width:0;accent-color:var(--blue)}
+#right{position:fixed;right:12px;top:72px;width:282px}
+.ask{display:grid;grid-template-columns:24px 1fr;gap:9px;text-align:left;width:100%;padding:9px 0 11px;border-radius:0;position:relative;align-items:start}
+.ask+.ask{border-top:1px solid #dbe6ec}
+.ask svg{width:22px;height:22px;color:var(--blue)}
+.ask em{display:block;font-style:normal;color:var(--soft);font-size:13px;margin-top:2px}
+.ask i{position:absolute;left:0;bottom:3px;height:3px;border-radius:2px;width:var(--l);background:var(--blue)}
+#asks{overflow:auto;scrollbar-width:thin}#asks p{margin:0;color:var(--soft)}
+#info{position:fixed;right:12px;bottom:210px;width:282px;user-select:text}
+#info h3{margin:0 0 4px;font-size:18px}#info p{margin:0 0 7px}#info .q{color:var(--soft);font-size:14px}
+#info button{background:var(--sheet)}.row{display:flex;flex-wrap:wrap;gap:6px}
+#dock{position:fixed;left:50%;bottom:max(12px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(930px,calc(100% - 24px));background:var(--sheet);border-radius:13px;padding:9px}
+#tabs{display:flex;gap:5px;overflow-x:auto;scrollbar-width:none}#tabs button{white-space:nowrap;min-height:38px;padding:6px 13px;font-weight:500}
+#cards{display:flex;gap:7px;overflow-x:auto;padding:9px 1px 3px;scrollbar-width:thin}
+.card{flex:none;width:104px;padding:0 0 6px;border:2px solid var(--line);overflow:hidden;text-align:center;line-height:1.2;background:#e4f1f9}
+.card img{display:block;width:100%;height:64px;object-fit:contain;pointer-events:none}
+.card b{display:block;font-size:13.500px;padding:4px 3px 1px;font-weight:500}.card span{font-size:13px;color:var(--soft);font-variant-numeric:tabular-nums}
+.card[aria-pressed=true]{background:#fff;color:var(--ink);border-color:var(--blue)}
+.card[data-off] img{filter:grayscale(1);opacity:.45}
+#paints{display:grid;grid-template-rows:repeat(3,34px);grid-auto-flow:column;grid-auto-columns:34px;gap:5px;flex:none;align-content:center;padding:0 4px}
+#paints button{min-height:0;padding:0;border-radius:6px;border:2px solid #ffffff80}#paints button[aria-pressed=true]{border-color:var(--ink);outline:2px solid #fff}
+#foot{display:flex;gap:9px;align-items:center;min-height:22px;padding:2px 3px 0;font-size:14px}#foot p{margin:0;flex:1}#foot button{min-height:34px;padding:4px 12px}
+#toast{position:fixed;left:50%;top:78px;transform:translate(-50%,-14px);background:var(--ink);color:#fff;border-radius:9px;padding:10px 17px;opacity:0;transition:.25s;pointer-events:none;z-index:7;max-width:min(440px,90vw);text-align:center}
+#toast.show{opacity:1;transform:translate(-50%,0)}#toast.good{background:var(--green)}#toast.warn{background:var(--red)}
+#visitbar{position:fixed;left:50%;bottom:max(16px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;gap:9px;align-items:center;background:var(--sheet);border-radius:13px;padding:10px 10px 10px 16px;max-width:calc(100% - 24px)}
+#visitbar b{font-size:17px;margin-right:6px}#vhome{background:var(--ink);color:#fff;font-weight:600}
+#world{position:fixed;right:12px;top:72px;width:min(400px,calc(100% - 24px));max-height:calc(100vh - 96px);overflow:auto;z-index:8;padding:15px 16px}
+#world h2{font-size:20px;align-items:center;margin-bottom:6px}#world p{margin:0 0 11px}#world h3{font-size:15px;margin:14px 0 7px}
+#wjoin{width:100%;background:var(--ink);color:#fff;font-weight:600;min-height:48px}#wclose,#wgo,#wcopy,.city button{background:var(--sheet)}
+.city{display:flex;gap:9px;align-items:center;padding:9px 0;border-top:1px solid #dbe6ec}.city div{flex:1;min-width:0}.city b{display:block;overflow-wrap:anywhere}.city span{font-size:13px;color:var(--soft);display:block}.city em{font-style:normal;font-size:13px;color:var(--green);font-weight:500}
+.code{display:flex;gap:7px}#wcode{flex:1;min-width:0;min-height:42px;border:2px solid var(--line);border-radius:9px;padding:6px 10px;font-size:16px;background:#fff;user-select:text;-webkit-user-select:text}#wcopy{width:100%;margin-top:7px}
+#wnickbox label{font-weight:600;display:block;margin-bottom:5px}#wnick{width:100%;min-height:44px;border:2px solid var(--line);border-radius:9px;padding:6px 11px;font-size:16px;background:#fff;margin-bottom:10px;user-select:text;-webkit-user-select:text}#wonline{display:flex;gap:7px;margin-top:10px}#wonline button{background:var(--sheet)}#winvite{flex:1;background:var(--ink)!important;color:#fff;font-weight:600}#wtry{width:100%;background:var(--ink);color:#fff}
+.flag{position:fixed;left:0;top:0;color:#fff;font-size:13px;font-weight:500;padding:3px 9px;border-radius:9px 9px 9px 2px;pointer-events:none;white-space:nowrap;max-width:160px;overflow:hidden;text-overflow:ellipsis}
+.pin{position:fixed;left:0;top:0;width:36px;height:36px;min-height:0;padding:0;border-radius:50% 50% 50% 6px;display:grid;place-items:center;color:var(--blue);pointer-events:auto}
+.pin.fire,.pin.road{background:var(--red);color:#fff}
+#side{display:none}
+@media(max-width:900px){#side{display:block}#left,#right{display:none}.panels #left,.panels #right{display:grid;z-index:5}.panels #right{top:auto;left:12px;right:auto;width:min(330px,calc(100% - 24px));bottom:212px;max-height:34vh;overflow:auto}#bar{flex-wrap:wrap;gap:6px}.stat,.box{padding:5px 9px;min-height:40px}.stat b{font-size:16px}.stat span{font-size:12px}#bar .cn{display:none}.gap{display:none}#toast{top:122px}.menu,#left{top:120px}#wx span{display:none}.card{width:88px}.card img{height:58px}#info{bottom:206px;left:12px;right:12px;width:auto}#title{inset:auto 0 0 0;max-height:74%}#title h1{font-size:38px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body class="title">
+<canvas id="view" tabindex="0" aria-label="Your city"></canvas>
+<div id="pins" class="hud"></div>
+<main id="title">
+  <div><h1>Brickford</h1></div>
+  <p>Build a city from bricks, brick by brick. People move in, and they will tell you what they need.</p>
+  <button id="cont" hidden></button>
+  <fieldset><legend>Era</legend><div class="eras">
+    <button data-era="old" aria-pressed="true"><b>Old town</b>Wells, windmills, carts and cobbles</button>
+    <button data-era="new" aria-pressed="false"><b>Modern city</b>High-rises, traffic, power and glass</button></div></fieldset>
+  <fieldset><legend>Weather</legend><div id="skies"></div></fieldset>
+  <div><label for="name">City name</label><input id="name" maxlength="24" placeholder="Brickford" autocomplete="off"></div>
+  <button id="go">Start building</button>
+</main>
+<div class="hud">
+  <div id="bar">
+    <div class="stat cn"><b id="cname"></b><span id="date"></span></div>
+    <div class="stat coin"><b id="coins"></b><span id="inc"></span></div>
+    <div class="stat"><b id="ppl"></b><span>people</span></div>
+    <div class="stat" id="joybox"><b id="joy"></b><span>happy</span></div>
+    <div class="gap"></div>
+    <button id="side" class="box">Needs</button>
+    <button id="worldb" class="box">World</button>
+    <button id="wx" class="box" aria-label="Weather"></button>
+    <div id="speeds" class="box" role="group" aria-label="Speed"><button data-s="0" aria-label="Pause">❚❚</button><button data-s="1">1×</button><button data-s="2">2×</button><button data-s="4">4×</button></div>
+    <button id="gear" class="box">Menu</button>
+  </div>
+  <div id="wmenu" class="menu" hidden></div>
+  <div id="smenu" class="menu" hidden>
+    <label>Picture quality<select id="q"><option value="2">High</option><option value="1">Medium</option><option value="0">Fast</option></select></label>
+    <label>Miniature lens blur<input id="tilt" type="checkbox" checked></label>
+    <label>Sound<input id="snd" type="checkbox" checked></label>
+    <button id="leave">Save and leave</button>
+  </div>
+  <div id="left"><section class="panel"><h2>Needs</h2><div id="needs"></div><label id="taxes">Tax <input id="taxr" type="range" min="0" max="20" value="10"><b id="taxv">10%</b></label></section></div>
+  <div id="right"><section class="panel"><h2>What people ask for <span id="askn"></span></h2><div id="asks"></div></section></div>
+  <section id="world" class="panel" hidden><h2>World <button id="wclose">Close</button></h2><p id="wtext"></p><div id="wnickbox" hidden><label for="wnick">Your name</label><input id="wnick" maxlength="24" autocomplete="nickname"></div><button id="wjoin">Share my city and join</button><button id="wtry" hidden>Start my own world</button><div id="wlist"></div><div id="wonline" hidden><button id="winvite">Copy invite link</button><button id="wquit">Stop sharing</button></div>
+    <h3>City codes</h3><p>A code is a snapshot of a city. It works for anyone who can open the game.</p><div class="code"><input id="wcode" placeholder="Paste a city code" aria-label="City code" autocomplete="off"><button id="wgo">Visit</button></div><button id="wcopy">Copy my city code</button></section>
+  <div id="visitbar"><b id="vname"></b><button id="vgift"></button><button id="vhome">Go home</button></div>
+  <section id="info" class="panel" hidden></section>
+  <div id="dock"><div id="tabs"></div><div id="cards"></div><div id="foot"><p><span id="about"></span> <span id="hint"></span></p><button id="turn" title="Key R">Turn</button><button id="stop" hidden>Done</button></div></div>
+</div>
+<div id="toast" role="status"></div>
+<div id="load">Unpacking bricks</div>
+<script src="js/config.js"></script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

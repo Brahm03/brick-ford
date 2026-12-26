@@ -1,0 +1,4 @@
+three.js: MIT License, three.js authors
+Rapier (@dimforge/rapier3d-compat): Apache License 2.0, Dimforge
+Rubik typeface: SIL Open Font License 1.1, The Rubik Project Authors
+supabase-js: MIT License, Supabase

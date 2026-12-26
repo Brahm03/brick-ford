@@ -1,0 +1,54 @@
+// Shared world for the public website, on Supabase. A world is a secret code in the invite link.
+// Players have no accounts: each browser keeps a random key that proves the city is theirs.
+import { createClient } from '../vendor/supabase.js';
+import { Net, encode } from './net.js';
+
+const get = k => { try { return localStorage.getItem(k); } catch { return null; } }, put = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+const code = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), b => 'abcdefghijkmnpqrstuvwxyz23456789'[b & 31]).join(''), okWorld = w => /^[a-z0-9]{10,24}$/.test(w || '');
+
+export class Online extends Net {
+  constructor(on, cfg) {
+    super(on); this.cfg = cfg; this.online = true; this.nicks = new Map(); this.here_ = new Map(); this.seen = {}; this.tab = code(12);
+    const w = new URLSearchParams(location.search).get('w'); this.invited = okWorld(w) && w !== get('brickford-world'); this.world = okWorld(w) ? w : okWorld(get('brickford-world')) ? get('brickford-world') : code(14); this.nick = get('brickford-nick') || '';
+    let me = null; try { me = JSON.parse(get('brickford-player')); } catch {} if (!me?.id || !me?.secret) { me = { id: crypto.randomUUID(), secret: code(40) }; put('brickford-player', JSON.stringify(me)); } this.uid = me.id; this.secret = me.secret;
+  }
+  get link() { return `${location.origin}${location.pathname}?w=${this.world}`; }
+  get me() { return this.uid; }
+  setNick(n) { this.nick = String(n).trim().slice(0, 24); put('brickford-nick', this.nick); }
+  async rpc(fn, args) { const { data, error } = await this.sb.rpc(fn, args); if (error) throw Object.assign(new Error(error.message), { code: error.code }); return data; }
+  async join() {
+    if (this.state !== 'off') return this.joined; if (!this.nick) return false; this.state = 'wait';
+    try {
+      this.sb ??= createClient(this.cfg.url, this.cfg.key, { auth: { persistSession: false, autoRefreshToken: false } }); await this.refresh(true); put('brickford-world', this.world); history.replaceState(null, '', `?w=${this.world}`); this.invited = false;
+      const ch = this.ch = this.sb.channel('world:' + this.world, { config: { presence: { key: this.tab }, broadcast: { self: false } } });
+      ch.on('presence', { event: 'sync' }, () => this.sync()).on('broadcast', { event: 'spot' }, ({ payload: p }) => this.merge(p?.t, { v: p?.v, x: p?.x, z: p?.z })).on('broadcast', { event: 'city' }, ({ payload: p }) => this.merge(p?.t, { c: p?.c })).on('broadcast', { event: 'gift' }, ({ payload: p }) => { if (p?.to === this.uid) this.collect(); });
+      await new Promise(r => { const t = setTimeout(r, 8000); ch.subscribe(s => { if (s === 'SUBSCRIBED') { clearTimeout(t); this.linked = true; if (this.sum) this.announce(); r(); } else if (s !== 'CLOSED') this.linked = false; }); });
+      this.state = 'on'; this.canSave = true; this.collect(); return true;
+    } catch (e) { console.warn('Shared world:', e.message); this.state = 'off'; this.ch && this.sb.removeChannel(this.ch); this.ch = null; return false; }
+  }
+  async refresh(strict) { try { const l = await this.rpc('list_cities', { p_world: this.world }); this.saved = new Map(l.map(c => [c.id, { n: c.name, e: c.era, p: c.pop, d: c.day, h: c.happy }])); for (const c of l) this.nicks.set(c.id, c.nick); this.on.list(); } catch (e) { if (strict) throw e; } }
+  announce() { this.ch?.track({ id: this.uid, nick: this.nick, ...this.sum }).catch(() => {}); }
+  sync() {
+    const st = this.ch.presenceState(), now = new Map(); let fresh = false;
+    for (const [t, l] of Object.entries(st)) { const m = l[l.length - 1]; if (!m || typeof m.id !== 'string') continue; if (typeof m.nick === 'string') this.nicks.set(m.id, m.nick.slice(0, 24)); const same = t === this.tab, old = this.here_.get(t); if (!old && !same) fresh = true; now.set(t, { peer: t, by: m.id, isMe: m.id === this.uid, sameTab: same, kind: 'viewer', guest: false, presence: { ...(old?.presence || {}), n: m.n, e: m.e, p: m.p, d: m.d, h: m.h } }); }
+    const left = [...this.here_.keys()].some(t => !now.has(t)); if (left) this.refresh(); this.here_ = now; this.peers = [...now.values()]; this.on.peers(); this.on.list(); if (fresh) { this.refresh(); this.spotted = ''; this.spot(...(this.lastSpot || [this.uid, null, null])); }
+  }
+  merge(t, patch) { const p = this.here_.get(t); if (!p || p.sameTab) return; const q = { ...p, presence: { ...p.presence, ...patch } }; this.here_.set(t, q); this.peers = [...this.here_.values()]; if ('v' in patch) { const was = p.presence.v; if (was !== patch.v) this.on.peers(); if (patch.v === this.uid && was !== patch.v) this.tellCity(); } if ('c' in patch && this.at) this.live(); }
+  nameOf(id) { return this.nicks.get(id) || 'Someone'; }
+  resolve() {}
+  tellCity() { if (this.city && this.linked && this.here(this.uid).length) this.ch.send({ type: 'broadcast', event: 'city', payload: { t: this.tab, c: this.city } }); }
+  async send(c, sum) {
+    const changed = c !== this.city; this.city = c; const s = JSON.stringify(sum); if (s !== JSON.stringify(this.sum)) { this.sum = sum; if (this.linked) this.announce(); } if (changed) this.tellCity();
+    if (Date.now() - this.sent < 12000) return false; this.sent = Date.now();
+    try { return await this.rpc('save_city', { p_id: this.uid, p_secret: this.secret, p_world: this.world, p_nick: this.nick, p_name: sum.n, p_era: sum.e, p_pop: sum.p, p_happy: sum.h, p_day: sum.d, p_code: c }); } catch (e) { console.warn('City not saved online:', e.message); this.problem = /full/.test(e.message) ? 'This world is full (60 cities). Start your own world instead.' : ''; if (this.problem) this.on.list(); return false; }
+  }
+  watch(id, fn) { this.unwatch(); this.at = { id, fn, code: '' }; const at = this.at; this.rpc('get_city', { p_world: this.world, p_id: id }).then(c => { if (this.at === at && c && !this.at.code) this.give(c); }).catch(() => {}); this.live(); }
+  spot(v, x, z) { // only sent while somebody can see it, and at most three times a second
+    this.lastSpot = [v, x, z]; if (!this.linked || this.wait) return; const others = this.peers.some(p => !p.sameTab && (p.presence.v === v || p.by === v)); if (!others && v === this.spotted) return; const go = () => { this.wait = null; const [a, b, c] = this.lastSpot, r = n => n == null ? null : Math.round(n * 10) / 10, s = [a, r(b), r(c)].join(); if (s === this.told) return; this.told = s; this.spotted = a; this.ch.send({ type: 'broadcast', event: 'spot', payload: { t: this.tab, v: a, x: r(b), z: r(c) } }); }; this.wait = setTimeout(go, v === this.spotted ? 330 : 0);
+  }
+  gave(id) { return this.seen[id] === this.today(); }
+  async gift(id) { if (this.gave(id)) return false; try { const ok = await this.rpc('send_gift', { p_id: this.uid, p_secret: this.secret, p_to: id }); this.seen[id] = this.today(); if (ok) this.ch?.send({ type: 'broadcast', event: 'gift', payload: { to: id } }); return ok; } catch { return false; } }
+  async collect() { try { const l = await this.rpc('take_gifts', { p_id: this.uid, p_secret: this.secret }); if (l?.length) this.on.gift(Math.min(6, l.length), null, l.map(q => q.nick).join(', ')); } catch {} }
+  async quit() { try { await this.rpc('remove_city', { p_id: this.uid, p_secret: this.secret }); } catch { return false; } if (this.ch) await this.sb.removeChannel(this.ch); this.ch = null; this.linked = false; this.peers = []; this.here_.clear(); this.saved.clear(); this.state = 'off'; this.last = ''; this.sent = 0; return true; }
+}
+export { encode };

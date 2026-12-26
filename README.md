@@ -1,0 +1,12 @@
+# Brickford
+
+3D city builder made of bricks. Static site, no build step: Vercel serves `public/`.
+
+- `public/js/sim.js` city rules, `data.js` balance, `world.js` scene, `physics.js` rigid bodies (Rapier)
+- `public/js/online.js` shared worlds on Supabase; `config.js` holds its public address and key
+- `blender/` brick models and the export script (`pip install bpy`, then `python build.py`)
+- Database tables and functions live in the Supabase project `brickford` (migration `brickford_shared_world`)
+
+A world is the code in the invite link (`?w=...`). Whoever has the link can see its cities.
+
+Run locally: `npx serve public`
