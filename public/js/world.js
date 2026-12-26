@@ -21,12 +21,12 @@ export class World {
     this.scene = scene; this.mat = plastic(); this.g = new THREE.Group(); scene.add(this.g); this.geo = {}; this.batch = {}; this.shown = new Map(); this.roads = new Map(); this.treeItems = new Map(); this.builds = []; this.free = new Map(); this.cells = new Map(); this.nextBrick = 1;
     this.pool = new BrickPool(this.g, this.mat); this.top = new Float32Array(W * W); this.base = new Float32Array(W * W); this.agents = []; this.spinners = []; this.angle = 0;
     this.plates = new Batch(this.g, brickGeo(1, TILE, 1.2, TILE), this.mat, { cap: 400, shadow: false });
-    this.studHi = new Batch(this.g, this.studTile(12, true), this.mat, { cap: 120, shadow: false }); this.studLo = new Batch(this.g, this.studTile(6, false), this.mat, { cap: 400, shadow: false }); this.studs = new Map();
+    this.studHi = new Batch(this.g, this.studTile(12, true), this.mat, { cap: 120, shadow: false }); this.studLo = new Batch(this.g, this.studTile(6, false), this.mat, { cap: 400, shadow: false }); this.studs = new Map(); this.studNo = { add: () => ({ batch: this.studNo }), remove() {} };
     this.contact(); this.particles(); this.animals = new Animals(this); this.rising = [];
   }
   async load(era, onProgress) {
     const L = new GLTFLoader(), get = async n => {
-      if (this.geo['@' + n]) return; const r = await fetch(`models/${n}.json`); if (!r.ok) throw new Error('models are missing'); const rd = r.body.getReader(), parts = []; let got = 0; for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; onProgress?.({ loaded: got }); }
+      if (this.geo['@' + n]) return; const r = await fetch(`models/${n}-2.json`); if (!r.ok) throw new Error('models are missing'); const rd = r.body.getReader(), parts = []; let got = 0; for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; onProgress?.({ loaded: got }); }
       const bin = atob(JSON.parse(await new Blob(parts).text()).glb), buf = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i); const g = await L.parseAsync(buf.buffer, ''); g.scene.updateMatrixWorld(true);
       g.scene.traverse(o => { if (!o.isMesh) return; const s = o.geometry, d = new THREE.BufferGeometry(); d.setIndex(s.index);
         const p = s.attributes.position, n0 = s.attributes.normal, uv = s.attributes.uv, a = new Float32Array(p.count * 3), b = new Float32Array(p.count * 3), c = new Float32Array(p.count * 2), v = new THREE.Vector3(), sc = new THREE.Vector3().setFromMatrixScale(o.matrixWorld).x;
@@ -35,7 +35,7 @@ export class World {
         this.geo[o.name || o.parent.name] = d; });
       this.geo['@' + n] = true;
     };
-    if (!this.info) { const j = await (await fetch('models/bricks.json')).json(); this.info = j.t; this.animalInfo = j.a; this.colors = Object.fromEntries(Object.entries(j.colors).map(([k, v]) => [k, lin(v)])); this.colorList = Object.values(this.colors); }
+    if (!this.info) { const j = await (await fetch('models/bricks-2.json')).json(); this.info = j.t; this.animalInfo = j.a; this.colors = Object.fromEntries(Object.entries(j.colors).map(([k, v]) => [k, lin(v)])); this.colorList = Object.values(this.colors); }
     await Promise.all([get('common'), get(era)]);
   }
   B(name) { return this.batch[name] ??= new Batch(this.g, this.geo[name], this.mat, { cap: 8 }); }
@@ -79,7 +79,7 @@ export class World {
   }
   lod(cam) { // nearby studs get bevels, distant ones do not
     if (this.lodAt && this.lodAt.distanceToSquared(cam) < 16) return; this.lodAt = cam.clone();
-    for (const [k, it] of this.studs) { const near = Math.hypot(cam.x - tileX(k % N), cam.y, cam.z - tileX((k / N) | 0)) < 62, b = near ? this.studHi : this.studLo; if (it.batch !== b) { it.batch.remove(it); this.studs.set(k, b.add(at(tileX(k % N), 0, tileX((k / N) | 0)).clone(), this.grass[k])); } }
+    for (const [k, it] of this.studs) { const d = Math.hypot(cam.x - tileX(k % N), cam.y, cam.z - tileX((k / N) | 0)), b = this.lite ? (d < 130 ? this.studLo : this.studNo) : d < 62 ? this.studHi : this.studLo; if (it.batch !== b) { it.batch.remove(it); this.studs.set(k, b.add(at(tileX(k % N), 0, tileX((k / N) | 0)).clone(), this.grass[k])); } }
   }
   syncRoads() {
     const sim = this.sim; for (let k = 0; k < N * N; k++) { const i = k % N, j = (k / N) | 0, r = sim.grid[k] === 'road', m = r ? (sim.isRoad(i, j - 1) ? 1 : 0) | (sim.isRoad(i + 1, j) ? 2 : 0) | (sim.isRoad(i, j + 1) ? 4 : 0) | (sim.isRoad(i - 1, j) ? 8 : 0) : -1, o = this.roads.get(k);

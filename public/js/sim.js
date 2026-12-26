@@ -1,5 +1,5 @@
 // City simulation. No rendering here, so it can run and be tested in Node.
-import { N, BASE, OFF, PLOT, PLOTS, PLOT_COST, ERAS, ROLES, WEATHER, FIRST, ROAD_COST, TREE_COST, val } from './data.js';
+import { N, BASE, OFF, PLOT, PLOTS, PLOT_COST, ERAS, ROLES, WEATHER, FIRST, ROAD_COST, TREE_COST, RANKS, LOT, val, weekNow, challenge } from './data.js';
 
 const D4 = [[0, 1], [1, 0], [0, -1], [-1, 0]];            // south, east, north, west: matches rot 0..3
 export const key = (i, j) => j * N + i;
@@ -26,8 +26,10 @@ export class Sim {
     this.food = 60; this.water = 60; this.pop = 0; this.happy = 60; this.next = 1;
     this.buildings = new Map(); this.grid = new Array(N * N).fill(null); this.trees = new Map(); this.bricks = 0;
     this.requests = []; this.requestIn = .5; this.mods = []; this.peak = 0; this.flow = {}; this.rand = Math.random;
+    this.rank = 0; this.count = { wishes: 0, trees: 0, people: 0, trades: 0, bricks: 0 }; this.deals = []; this.week = null; this.stars = 0; this.guide = -1; this.reserved = {};
     this.on = () => {};                                      // (event, data)
     this.free = false;                                       // sandbox: no costs
+    this.effort();
     this.recount();
   }
   get e() { return ERAS[this.era]; }
@@ -55,10 +57,23 @@ export class Sim {
   check(role, i, j) {
     if (!this.tiles(i, j, this.sizeOf(role)).every(([a, b]) => this.freeTile(a, b))) return 'Something is in the way';
     if (!this.free && this.money < this.costOf(role)) return 'Not enough coins';
-    if (role !== 'road' && role !== 'tree' && !this.unlocked(role)) return `Opens at ${ROLES[role].unlock} people`;
+    if (role !== 'road' && role !== 'tree' && !this.unlocked(role)) return `Opens ${this.lockText(role)}`;
     return '';
   }
-  unlocked(role) { return this.free || this.peak >= (ROLES[role].unlock || 0); }
+  unlocked(role) { return this.free || (this.peak >= (ROLES[role].unlock || 0) && this.rank >= (ROLES[role].rank || 0)); }
+  lockText(role) { const R = ROLES[role]; return this.rank < (R.rank || 0) ? `as a ${RANKS[R.rank].name[this.era === 'old' ? 0 : 1].toLowerCase()}` : `at ${R.unlock} people`; }
+
+  // ---- ranks, trade and the weekly challenge ----
+  rankName(r = this.rank) { return RANKS[r].name[this.era === 'old' ? 0 : 1]; }
+  goals() { return RANKS[this.rank].goals.map(g => { const have = Math.min(g.need, g.have(this)); return { text: g.text(this), have, need: g.need, done: have >= g.need }; }); }
+  promote() { const R = RANKS[this.rank]; if (!R.goals.length || !this.goals().every(g => g.done)) return; this.rank++; this.money += R.reward; this.on('rank', { reward: R.reward, opens: RANKS[this.rank].opens }); }
+  /** What could be sold every day without anyone going short. */
+  spare(good) { const f = this.flow; return f.supply ? Math.max(0, Math.floor(f.supply[good] - f.need[good] * 1.05 - (this.reserved[good] || 0))) : 0; }
+  /** Starts deliveries: n > 0 arrives here, n < 0 leaves. */
+  deal(good, n, coins, ship = false) { this.deals.push({ good, n, left: LOT.days, ship }); this.money += coins; this.count.trades++; }
+  shipLoad(sign) { return this.deals.filter(d => d.ship && Math.sign(d.n) === sign).length; }
+  /** My part in this week's challenge. */
+  effort() { const w = weekNow(); if (this.week?.w !== w) this.week = { w, base: { ...this.count }, paid: false }; const k = challenge(w).key; return Math.max(0, this.count[k] - this.week.base[k]); }
   faceRoad(i, j, s) {
     for (let r = 0; r < 4; r++) for (let k = 0; k < s; k++) {
       const [dx, dz] = D4[r], a = dx ? (dx > 0 ? i + s : i - 1) : i + k, b = dz ? (dz > 0 ? j + s : j - 1) : j + k;
@@ -71,7 +86,7 @@ export class Sim {
     if (!this.free) this.money -= this.costOf(role);
     for (const [a, b] of this.tiles(i, j, this.sizeOf(role))) if (this.trees.delete(key(a, b))) this.on('tree', { k: key(a, b), gone: true });
     if (role === 'road') { this.grid[key(i, j)] = 'road'; this.recount(); return { road: true }; }
-    if (role === 'tree') { this.trees.set(key(i, j), Math.floor(this.rand() * 3)); this.on('tree', { k: key(i, j) }); return { tree: true }; }
+    if (role === 'tree') { this.trees.set(key(i, j), Math.floor(this.rand() * 3)); if (!this.free) this.count.trees++; this.on('tree', { k: key(i, j) }); return { tree: true }; }
     const s = this.sizeOf(role), f = this.faceRoad(i, j, s);
     const b = { id: this.next++, role, i, j, s, rot: rot ?? Math.max(0, f), level: 1, look: this.rand() < .5 ? 'a' : 'b', people: 0, happy: 60, ripe: 0, fire: 0, name: FIRST[Math.floor(this.rand() * FIRST.length)] };
     this.buildings.set(b.id, b); for (const [a, c] of this.tiles(i, j, s)) this.grid[key(a, c)] = b.id;
@@ -118,7 +133,7 @@ export class Sim {
 
   // ---- time ----
   step(dt) {                                                 // dt in days
-    if (dt <= 0) return;
+    if (dt <= 0) return; this.effort();
     this.t += dt; const W = this.W, era = this.e;
     if (this.auto) { this.weatherLeft -= dt; if (this.weatherLeft <= 0) this.changeWeather(); }
     const sum = { water: 0, food: 0, energy: 0, jobs: 0, sales: 0, goods: 0, upkeep: 0, dirtBy: [] };
@@ -131,6 +146,7 @@ export class Sim {
       sum.water += this.v(b, 'water') * W.well * essential; sum.food += this.v(b, 'food') * essential * (b.role === 'farm' ? W.farm : wind);
       sum.energy += this.v(b, 'energy') * essential * wind; sum.sales += this.v(b, 'sales') * staff; sum.goods += this.v(b, 'goods') * staff;
     }
+    for (const d of this.deals) sum[d.good] = Math.max(0, sum[d.good] + d.n); this.deals = this.deals.filter(d => (d.left -= dt) > 0 || (this.on('dealend', d), false));
     const need = { water: pop * W.water, food: pop, energy: pop * era.energyUse * W.energy };
     const cap = { water: 60 + sum.water * .8, food: 80 + sum.food * 1.5 }, ok = {};
     for (const r of ['water', 'food']) {
@@ -161,7 +177,7 @@ export class Sim {
       if (h.ripe > .5) { h.level++; h.ripe = 0; this.on('grow', h); }
       const f = Math.floor(h.people); total += f; joy += h.happy * (f + .5); weight += f + .5;
     }
-    this.pop = total; this.happy = weight ? joy / weight : 60;
+    if (total > this.pop) this.count.people += total - this.pop; this.pop = total; this.happy = weight ? joy / weight : 60;
     if (total > this.peak) { const was = this.peak; this.peak = total; for (const r in ROLES) if (ROLES[r].unlock > was && ROLES[r].unlock <= total) this.on('unlock', r); }
 
     // money
@@ -169,7 +185,7 @@ export class Sim {
     this.income = { tax: pop * this.tax * .28, trade: sum.sales * buyers + sum.goods, upkeep: -sum.upkeep };
     if (!this.free) this.money += (this.income.tax + this.income.trade + this.income.upkeep) * dt;
 
-    this.fires(dt); this.people(dt);
+    this.fires(dt); this.people(dt); if (!this.free) this.promote();
   }
 
   changeWeather(to) {
@@ -198,7 +214,7 @@ export class Sim {
   people(dt) {
     for (const q of [...this.requests]) {
       q.left -= dt;
-      if (this.done(q)) { this.requests.splice(this.requests.indexOf(q), 1); if (!this.free) this.money += q.reward; this.mood(4, 1.5); this.on('done', q); }
+      if (this.done(q)) { this.requests.splice(this.requests.indexOf(q), 1); if (!this.free) this.money += q.reward; this.count.wishes++; this.mood(4, 1.5); this.on('done', q); }
       else if (q.left <= 0) { this.requests.splice(this.requests.indexOf(q), 1); this.mood(-5, 1.2); this.on('late', q); }
     }
     this.requestIn -= dt;
@@ -249,11 +265,11 @@ export class Sim {
     if (o.jobs < .7) return 'jobs'; if (h.dirt > 2) return 'dirt'; return null;
   }
 
-  save() { const o = {}; for (const k of ['era', 'name', 't', 'money', 'tax', 'weather', 'auto', 'weatherLeft', 'food', 'water', 'pop', 'happy', 'next', 'requests', 'requestIn', 'mods', 'peak', 'free', 'plots']) o[k] = this[k]; o.n = N; o.roads = this.grid.flatMap((g, k) => g === 'road' ? [k] : []); o.trees = [...this.trees]; o.b = [...this.buildings.values()].map(({ cover, nets, linked, dirt, max, ...b }) => b); return o; }
+  save() { const o = {}; for (const k of ['era', 'name', 't', 'money', 'tax', 'weather', 'auto', 'weatherLeft', 'food', 'water', 'pop', 'happy', 'next', 'requests', 'requestIn', 'mods', 'peak', 'free', 'plots', 'rank', 'count', 'deals', 'week', 'stars', 'guide']) o[k] = this[k]; o.n = N; o.roads = this.grid.flatMap((g, k) => g === 'road' ? [k] : []); o.trees = [...this.trees]; o.b = [...this.buildings.values()].map(({ cover, nets, linked, dirt, max, ...b }) => b); return o; }
   /** Saves from before the sea grew used a 22 x 22 map. */
   static move(o) { const m = k => key(k % BASE + OFF, ((k / BASE) | 0) + OFF); return { ...o, n: N, plots: [], roads: o.roads.map(m), trees: o.trees.map(([k, t]) => [m(k), t]), b: o.b.map(b => ({ ...b, i: b.i + OFF, j: b.j + OFF })) }; }
   static load(o) {
-    if (o.n !== N) o = Sim.move(o); const s = new Sim(o.era, o.name); for (const k in o) if (!['roads', 'trees', 'b', 'n', 'plots'].includes(k)) s[k] = o[k]; s.setPlots(o.plots || []);
+    if (o.n !== N) o = Sim.move(o); const s = new Sim(o.era, o.name); for (const k in o) if (!['roads', 'trees', 'b', 'n', 'plots'].includes(k)) s[k] = o[k]; s.setPlots(o.plots || []); if (!o.count) s.guide = -1;
     for (const k of o.roads) s.grid[k] = 'road'; s.trees = new Map(o.trees);
     for (const b of o.b) { s.buildings.set(b.id, b); for (const [a, c] of s.tiles(b.i, b.j, b.s)) s.grid[key(a, c)] = b.id; }
     s.recount(); return s;

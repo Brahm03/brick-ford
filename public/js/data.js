@@ -22,6 +22,10 @@ export const ROLES = {
   school: { cat: 'service', size: [2, 2], cost: [600, 1000], upkeep: [16, 44], jobs: [4, 16], radius: 8, unlock: 70, name: ['Schoolhouse', 'School'], text: 'Homes need it to grow to the largest size.' },
   park:   { cat: 'service', size: [1, 1], cost: [120, 180], upkeep: [3, 6], fun: 1, radius: 4, name: ['Fountain garden', 'Playground'], text: 'A place to relax. Raises mood nearby.' },
   landmark: { cat: 'service', size: [2, 2], cost: [4000, 8000], upkeep: [40, 120], jobs: [10, 60], fun: 1, radius: 12, unlock: 150, name: ['Cathedral', 'Skyscraper'], text: 'The pride of the city.' },
+  // earned by rising in rank; new roles must stay at the end, city codes store their position
+  tavern: { cat: 'work', size: [1, 1], cost: [380, 520], upkeep: [8, 16], jobs: [7, 12], sales: [90, 170], fun: 1, radius: 5, rank: 1, name: ['Tavern', 'Café'], text: 'People meet here. Good income, and homes nearby are happier.' },
+  arena:  { cat: 'service', size: [2, 2], cost: [1400, 3200], upkeep: [26, 80], jobs: [10, 34], sales: [110, 260], fun: 1, radius: 10, rank: 2, name: ['Jousting field', 'Stadium'], text: 'Draws a crowd from far away.' },
+  wonder: { cat: 'service', size: [2, 2], cost: [6000, 12000], upkeep: [60, 180], jobs: [20, 90], sales: [300, 700], fun: 1, radius: 16, rank: 3, name: ['Castle', 'Rocket pad'], text: 'Visitors come from every shore to see it.' },
 };
 export const ROAD_COST = 10, TREE_COST = 8;
 export const val = (role, key, era) => { const v = ROLES[role][key]; return Array.isArray(v) ? v[era === 'old' ? 0 : 1] : v ?? 0; };
@@ -43,5 +47,43 @@ export const PARTS = [
   [3, 2, 1.2, 2, 'Round 2×2'], [4, 2, 2.4, 2, 'Cone 2×2'], [6, 2, 2.4, 1, 'Window 2×1'],
 ];
 export const PAINTS = ['white', 'lgray', 'dgray', 'black', 'tan', 'brown', 'red', 'dred', 'orange', 'yellow', 'lime', 'green', 'dgreen', 'azure', 'blue', 'dblue', 'pink', 'nougat'];
+
+// A lot is a daily delivery for a few days. The seller has that much less, the buyer that much more.
+export const LOT = { size: 20, days: 2, prices: [60, 90, 120], shipBuys: 45, shipSells: 140, shipMax: 2 };
+export const GOODS = { food: ['Food', 'Food'], water: ['Water', 'Water'], energy: ['Firewood', 'Power'] };
+
+// City ranks. Each list of goals leads to the next rank. have(sim) is compared with need.
+const n = (s, r) => { let c = 0; for (const b of s.buildings.values()) if (b.role === r && b.linked) c++; return c; }, o = s => s.era === 'old';
+export const RANKS = [
+  { name: ['Hamlet', 'Settlement'], reward: 300, goals: [
+    { text: () => '20 people', have: s => s.peak, need: 20 },
+    { text: s => o(s) ? 'A market' : 'A supermarket', have: s => n(s, 'shop'), need: 1 },
+    { text: () => 'Grant 2 wishes', have: s => s.count.wishes, need: 2 }] },
+  { name: ['Village', 'Small town'], opens: 'tavern', reward: 600, goals: [
+    { text: () => '60 people', have: s => s.peak, need: 60 },
+    { text: () => 'Buy a plot of land', have: s => s.plots.length, need: 1 },
+    { text: () => 'Grant 6 wishes', have: s => s.count.wishes, need: 6 }] },
+  { name: ['Market town', 'Town'], opens: 'arena', reward: 1200, goals: [
+    { text: () => '140 people', have: s => s.peak, need: 140 },
+    { text: s => o(s) ? 'Healer, watchtower and school' : 'Hospital, fire station and school', have: s => ['health', 'safety', 'school'].filter(r => n(s, r)).length, need: 3 },
+    { text: () => 'Trade twice', have: s => s.count.trades, need: 2 }] },
+  { name: ['Royal town', 'City'], opens: 'wonder', reward: 3000, goals: [
+    { text: () => '300 people', have: s => s.peak, need: 300 },
+    { text: s => o(s) ? 'A cathedral' : 'A skyscraper', have: s => n(s, 'landmark'), need: 1 },
+    { text: () => 'Grant 15 wishes', have: s => s.count.wishes, need: 15 }] },
+  { name: ['Kingdom', 'Metropolis'], goals: [] },
+];
+
+// One shared goal a week, the same for everybody. key is the counter that adds up.
+export const CHALLENGES = [
+  { key: 'wishes', need: 30, text: 'Grant 30 wishes together' },
+  { key: 'trees', need: 150, text: 'Plant 150 trees together' },
+  { key: 'people', need: 300, text: 'Welcome 300 new people together' },
+  { key: 'trades', need: 12, text: 'Trade 12 lots together' },
+  { key: 'bricks', need: 400, text: 'Place 400 loose bricks together' },
+], PRIZE = 800;
+export const weekNow = () => Math.floor((Date.now() / 864e5 + 3) / 7);   // Monday to Sunday, UTC, same as the database
+export const challenge = (w = weekNow()) => CHALLENGES[w % CHALLENGES.length];
+export const weekLeft = () => (weekNow() + 1) * 7 - 3 - Date.now() / 864e5;
 export const PLOT_COST = [450, 800], GIFT = 150;
 export const FIRST = ['Mira', 'Tomas', 'Leila', 'Anton', 'Zara', 'Hugo', 'Nadia', 'Oskar', 'Amina', 'Felix', 'Dina', 'Pavel', 'Rosa', 'Karim', 'Elsa', 'Timur', 'Greta', 'Marco', 'Lola', 'Rustam', 'Ines', 'Jonas', 'Sana', 'Viktor'];

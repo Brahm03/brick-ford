@@ -10,111 +10,146 @@
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/","rapier":"./vendor/rapier.js"}}</script>
 <style>
 @font-face{font-family:Rubik;src:url(vendor/rubik.woff2);font-weight:300 900}
-:root{color-scheme:light;--ink:#14212c;--soft:#50626f;--paper:#fff;--sheet:#d3e8f4;--line:#9cc3da;--blue:#0a5ea8;--red:#c22a20;--green:#1c7a43}
+/* Everything you can press is a brick: studs on top, a thick lower edge, and it clicks down. Everything you read is a smooth tile. */
+:root{color-scheme:light;--ink:#1b2226;--soft:#55626a;--tile:#fbfaf6;--plate:#c9d0d3;--line:#d9dedf;--red:#b8241a;--yellow:#f6c324;--blue:#1257a8;--green:#23773f;--orange:#dc7a1c;--dark:#59656c;--white:#f4f3ee}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
-html,body{height:100%;margin:0;overflow:hidden;background:#a9cbe0;color:var(--ink);font:400 15px/1.4 Rubik,system-ui,sans-serif;user-select:none;-webkit-user-select:none}
+html,body{height:100%;margin:0;overflow:hidden;background:#a9cbe0;color:var(--ink);font:400 15px/1.4 Rubik,system-ui,sans-serif;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
 #view{position:fixed;inset:0;width:100%;height:100%;touch-action:none;outline:0}
 button,input,select{font:inherit;color:inherit}
-button{cursor:pointer;border:0;background:var(--paper);border-radius:9px;min-height:40px;padding:8px 13px;touch-action:manipulation}
-button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
-button[aria-pressed=true]{background:var(--blue);color:#fff}
-svg{width:18px;height:18px;fill:currentColor;flex:none}
-b,h1,h3{font-weight:600}
-.play #title,.visit #title,.title .hud,.visit #dock,.visit #left,.visit #right,.visit #speeds,.visit #gear,.visit #wx,.visit #side,.play #visitbar,.visit .coin,.visit #info .row button:not([data-x=close]){display:none!important}
-#load{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:9px 16px;border-radius:9px;z-index:9}
-/* title */
-#title{position:fixed;inset:0 auto 0 0;width:min(430px,100%);padding:max(26px,env(safe-area-inset-top)) 26px 26px;background:var(--sheet);overflow:auto;display:flex;flex-direction:column;gap:18px}
-#title h1{font-size:52px;line-height:1;margin:4px 0 0;font-weight:700}
-#title p{margin:0;max-width:36ch}
-#title fieldset{border:0;padding:0;margin:0}
-#title legend,#title label{font-weight:600;margin-bottom:7px;padding:0;display:block}
-.eras{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.eras button{text-align:left;padding:12px 13px;border:2px solid var(--line)}
-.eras button[aria-pressed=true]{border-color:var(--blue)}
-.eras b{display:block;font-size:18px}
-#skies{display:flex;flex-wrap:wrap;gap:7px}
-#skies button,#wmenu button{display:flex;align-items:center;gap:7px}
-#name{width:100%;min-height:44px;border:2px solid var(--line);border-radius:9px;padding:8px 12px;font-size:17px;background:#fff;user-select:text;-webkit-user-select:text}
-#go,#cont{font-weight:600;font-size:18px;min-height:52px}
-#go{background:var(--ink);color:#fff}
-/* hud */
+h1,h2,h3,p{margin:0}b,h1,h2,h3{font-weight:700}
+svg{width:19px;height:19px;fill:currentColor;flex:none}
+
+/* ---- the brick ---- */
+button,.brick{--c:var(--white);--t:var(--ink);--lo:color-mix(in srgb,var(--c) 72%,#000);--hi:color-mix(in srgb,var(--c) 70%,#fff);position:relative;border:0;border-radius:3px;background:var(--c);color:var(--t);box-shadow:inset 0 1px 0 var(--hi),inset 1px 0 0 color-mix(in srgb,var(--hi) 55%,transparent),0 4px 0 var(--lo),0 7px 7px #0a141a40}
+button{cursor:pointer;min-height:40px;padding:8px 14px;font-weight:600;touch-action:manipulation;margin:6px 0 4px;transition:transform .07s,box-shadow .07s}
+button::before,.brick::before{content:"";position:absolute;left:3px;right:3px;bottom:100%;height:5px;pointer-events:none;background:linear-gradient(90deg,#0000 21%,var(--lo) 21% 25%,var(--c) 34%,var(--hi) 44%,var(--c) 58%,var(--lo) 75% 79%,#0000 79%) 0 0/21px 5px round no-repeat;background-repeat:round no-repeat}
+button:active,button[aria-pressed=true]{transform:translateY(3px);box-shadow:inset 0 1px 0 var(--hi),0 1px 0 var(--lo)}
+button[aria-pressed=true]{--c:var(--yellow);--t:var(--ink)}
+button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid var(--blue);outline-offset:3px}
+button:disabled{opacity:.6;cursor:default}
+.go{--c:var(--green);--t:#fff;font-weight:700}.stop{--c:var(--red);--t:#fff}.main{--c:var(--red);--t:#fff;font-weight:700}
+/* ---- the tile ---- */
+.panel button,.menu button,.tile button,#tmore button,#visitbar button{--c:#cfd6d9}.tile .main,.menu .main{--c:var(--red)}.panel .go,#visitbar .go{--c:var(--green)}.panel button[aria-pressed=true],.menu button[aria-pressed=true],.tile button[aria-pressed=true]{--c:var(--yellow)}.tile .go{--c:var(--green)}
+.panel,.stat,.menu,#title .tile{background:var(--tile);border-radius:4px;box-shadow:inset 0 1px 0 #fff,0 3px 0 #a9b2b6,0 6px 10px #0a141a38}
+.panel{padding:12px 14px}.panel h2{font-size:16px;margin:0 0 7px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+input[type=text],input:not([type]),select{min-height:44px;border:2px solid #a9b2b6;border-radius:3px;padding:7px 11px;font-size:16px;background:#fff;user-select:text;-webkit-user-select:text}
+label{font-weight:600}
+input[type=checkbox]{width:22px;height:22px;accent-color:var(--green)}
+input[type=range]{-webkit-appearance:none;appearance:none;height:26px;background:linear-gradient(#a9b2b6,#a9b2b6) center/100% 6px no-repeat}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;border-radius:50%;background:radial-gradient(circle,#ffe07a 0 40%,var(--yellow) 44% 62%,#c4951a 66%);box-shadow:0 2px 0 #a07712}
+input[type=range]::-moz-range-thumb{width:26px;height:26px;border:0;border-radius:50%;background:radial-gradient(circle,#ffe07a 0 40%,var(--yellow) 44% 62%,#c4951a 66%)}
+/* a meter is a row of 1x1 bricks; ten bricks cover the need */
+.meter{display:block;position:relative;height:13px}
+.meter::before,.meter u{content:"";position:absolute;inset:0;background:var(--c,var(--line));-webkit-mask:repeating-linear-gradient(90deg,#000 0 calc(var(--w) - 2px),#0000 0 var(--w));mask:repeating-linear-gradient(90deg,#000 0 calc(var(--w) - 2px),#0000 0 var(--w))}
+.meter{--w:calc(100%/15)}.meter.ten{--w:10%}
+.meter u{--c:var(--green);clip-path:inset(0 calc(100% - var(--p)) 0 0);background:linear-gradient(#ffffff59 0 4px,#0000 4px),var(--c);transition:clip-path .4s}
+.meter s{position:absolute;left:calc(66.667% - 2px);top:-3px;bottom:-3px;width:2px;background:var(--ink)}
+.low .meter u{--c:var(--red)}
+
+.play #title,.visit #title,.title .hud,.visit #dock,.visit #left,.visit #right,.visit #speeds,.visit #gear,.visit #wx,.visit #side,.visit #guide,.play #visitbar,.visit .coin,.visit #info .row button:not([data-x=close]){display:none!important}
+#load{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);--c:var(--dark);--t:#fff;padding:11px 18px;z-index:9;max-width:min(520px,92vw);font-weight:600}
+
+/* ---- title ---- */
+#title{position:fixed;inset:0 auto 0 0;width:min(440px,100%);padding:max(24px,env(safe-area-inset-top)) 24px 28px;overflow:auto;display:flex;flex-direction:column;gap:17px;background:radial-gradient(circle at 12px 11px,#a4d0ec 0 5.2px,#6ba3c7 6px 7.4px,#0000 8px) 0 0/24px 24px,#89bbdb}
+#title .tile{padding:14px 16px 16px;display:grid;gap:15px}
+#title h1{display:flex;gap:2px;margin:10px 0 2px}
+#title h1 span{flex:1;height:58px;display:grid;place-items:center;font-size:36px;font-weight:800;line-height:1;transition:transform .08s,box-shadow .08s}
+#title h1 span::before{background-size:50% 6px;height:6px}
+#title h1 span:active{transform:translateY(3px);box-shadow:0 1px 0 var(--lo)}
+#title fieldset{border:0;padding:0;margin:0}#title legend,#title label{font-weight:700;margin-bottom:3px;padding:0;display:block}
+.eras{display:grid;grid-template-columns:1fr 1fr;gap:10px}.eras button{text-align:left;padding:11px 12px;font-weight:400;line-height:1.3}.eras b{display:block;font-size:18px}
+#skies{display:flex;flex-wrap:wrap;gap:4px 8px}#skies button,#wmenu button{display:flex;align-items:center;gap:7px}
+#name{width:100%;font-size:17px}#go,#cont{font-size:19px;min-height:54px;width:100%}#cont{--c:var(--green);--t:#fff}
+#tmore{display:flex;gap:10px}#tmore button{flex:1}
+#tform{display:grid;gap:4px}#tform div{display:flex;gap:8px;align-items:center}#tform input{flex:1;min-width:0}#tform p{font-size:14px;color:var(--soft)}
+#tinvite{--c:var(--yellow);padding:11px 14px;margin-top:4px}
+
+/* ---- game ---- */
 .hud{pointer-events:none}.hud>*{pointer-events:auto}
-#bar{position:fixed;top:max(12px,env(safe-area-inset-top));left:12px;right:12px;display:flex;gap:8px;align-items:flex-start;pointer-events:none}
-#bar>*{pointer-events:auto}
-.stat,.box{background:var(--paper);border-radius:9px;padding:7px 13px;line-height:1.2;min-height:46px}
-.stat b{display:block;font-size:18px;font-variant-numeric:tabular-nums}
-.stat span{font-size:13px;color:var(--soft)}
-.stat.bad b,.bad{color:var(--red)!important}
-.gap{flex:1}
-#speeds{display:flex;padding:3px;gap:2px}#speeds button{padding:6px 10px;font-weight:600;min-width:38px}
-#wx{display:flex;align-items:center;gap:8px;min-height:46px}
-.menu{position:fixed;top:68px;right:12px;background:var(--paper);border-radius:11px;padding:8px;z-index:6;display:grid;gap:3px;min-width:220px}
-.menu label{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:7px 8px;min-height:40px}
-.menu select{border:2px solid var(--line);border-radius:7px;padding:4px;background:#fff}
-#left{position:fixed;left:12px;top:72px;width:226px;display:grid;gap:10px}
-.panel{background:var(--paper);border-radius:11px;padding:11px 13px}
-.panel h2{font-size:15px;font-weight:600;margin:0 0 8px;display:flex;justify-content:space-between}
-.need{display:grid;grid-template-columns:18px 1fr auto;gap:2px 8px;align-items:center;padding:4px 0}
-.need em{font-style:normal;font-variant-numeric:tabular-nums;color:var(--soft);font-size:14px}
-.need i{grid-column:1/-1;height:7px;border-radius:4px;background:#dfe9ef;position:relative;overflow:hidden}
-.need u{display:block;height:100%;background:var(--green);transition:width .4s}
-.need s{position:absolute;left:66.6%;top:0;bottom:0;width:2px;background:var(--ink)}
-.need small{grid-column:1/-1;font-size:13px;color:var(--soft)}
-.need.low{color:var(--red)}.need.low u{background:var(--red)}
-#taxes{display:flex;align-items:center;gap:9px;margin-top:6px}#taxes input{flex:1;min-width:0;accent-color:var(--blue)}
-#right{position:fixed;right:12px;top:72px;width:282px}
-.ask{display:grid;grid-template-columns:24px 1fr;gap:9px;text-align:left;width:100%;padding:9px 0 11px;border-radius:0;position:relative;align-items:start}
-.ask+.ask{border-top:1px solid #dbe6ec}
-.ask svg{width:22px;height:22px;color:var(--blue)}
-.ask em{display:block;font-style:normal;color:var(--soft);font-size:13px;margin-top:2px}
-.ask i{position:absolute;left:0;bottom:3px;height:3px;border-radius:2px;width:var(--l);background:var(--blue)}
-#asks{overflow:auto;scrollbar-width:thin}#asks p{margin:0;color:var(--soft)}
-#info{position:fixed;right:12px;bottom:210px;width:282px;user-select:text}
-#info h3{margin:0 0 4px;font-size:18px}#info p{margin:0 0 7px}#info .q{color:var(--soft);font-size:14px}
-#info button{background:var(--sheet)}.row{display:flex;flex-wrap:wrap;gap:6px}
-#dock{position:fixed;left:50%;bottom:max(12px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(930px,calc(100% - 24px));background:var(--sheet);border-radius:13px;padding:9px}
-#tabs{display:flex;gap:5px;overflow-x:auto;scrollbar-width:none}#tabs button{white-space:nowrap;min-height:38px;padding:6px 13px;font-weight:500}
-#cards{display:flex;gap:7px;overflow-x:auto;padding:9px 1px 3px;scrollbar-width:thin}
-.card{flex:none;width:104px;padding:0 0 6px;border:2px solid var(--line);overflow:hidden;text-align:center;line-height:1.2;background:#e4f1f9}
-.card img{display:block;width:100%;height:64px;object-fit:contain;pointer-events:none}
-.card b{display:block;font-size:13.500px;padding:4px 3px 1px;font-weight:500}.card span{font-size:13px;color:var(--soft);font-variant-numeric:tabular-nums}
-.card[aria-pressed=true]{background:#fff;color:var(--ink);border-color:var(--blue)}
-.card[data-off] img{filter:grayscale(1);opacity:.45}
-#paints{display:grid;grid-template-rows:repeat(3,34px);grid-auto-flow:column;grid-auto-columns:34px;gap:5px;flex:none;align-content:center;padding:0 4px}
-#paints button{min-height:0;padding:0;border-radius:6px;border:2px solid #ffffff80}#paints button[aria-pressed=true]{border-color:var(--ink);outline:2px solid #fff}
-#foot{display:flex;gap:9px;align-items:center;min-height:22px;padding:2px 3px 0;font-size:14px}#foot p{margin:0;flex:1}#foot button{min-height:34px;padding:4px 12px}
-#toast{position:fixed;left:50%;top:78px;transform:translate(-50%,-14px);background:var(--ink);color:#fff;border-radius:9px;padding:10px 17px;opacity:0;transition:.25s;pointer-events:none;z-index:7;max-width:min(440px,90vw);text-align:center}
-#toast.show{opacity:1;transform:translate(-50%,0)}#toast.good{background:var(--green)}#toast.warn{background:var(--red)}
-#visitbar{position:fixed;left:50%;bottom:max(16px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;gap:9px;align-items:center;background:var(--sheet);border-radius:13px;padding:10px 10px 10px 16px;max-width:calc(100% - 24px)}
-#visitbar b{font-size:17px;margin-right:6px}#vhome{background:var(--ink);color:#fff;font-weight:600}
-#world{position:fixed;right:12px;top:72px;width:min(400px,calc(100% - 24px));max-height:calc(100vh - 96px);overflow:auto;z-index:8;padding:15px 16px}
-#world h2{font-size:20px;align-items:center;margin-bottom:6px}#world p{margin:0 0 11px}#world h3{font-size:15px;margin:14px 0 7px}
-#wjoin{width:100%;background:var(--ink);color:#fff;font-weight:600;min-height:48px}#wclose,#wgo,#wcopy,.city button{background:var(--sheet)}
-.city{display:flex;gap:9px;align-items:center;padding:9px 0;border-top:1px solid #dbe6ec}.city div{flex:1;min-width:0}.city b{display:block;overflow-wrap:anywhere}.city span{font-size:13px;color:var(--soft);display:block}.city em{font-style:normal;font-size:13px;color:var(--green);font-weight:500}
-.code{display:flex;gap:7px}#wcode{flex:1;min-width:0;min-height:42px;border:2px solid var(--line);border-radius:9px;padding:6px 10px;font-size:16px;background:#fff;user-select:text;-webkit-user-select:text}#wcopy{width:100%;margin-top:7px}
-#wnickbox label{font-weight:600;display:block;margin-bottom:5px}#wnick{width:100%;min-height:44px;border:2px solid var(--line);border-radius:9px;padding:6px 11px;font-size:16px;background:#fff;margin-bottom:10px;user-select:text;-webkit-user-select:text}#wonline{display:flex;gap:7px;margin-top:10px}#wonline button{background:var(--sheet)}#winvite{flex:1;background:var(--ink)!important;color:#fff;font-weight:600}#wtry{width:100%;background:var(--ink);color:#fff}
-.flag{position:fixed;left:0;top:0;color:#fff;font-size:13px;font-weight:500;padding:3px 9px;border-radius:9px 9px 9px 2px;pointer-events:none;white-space:nowrap;max-width:160px;overflow:hidden;text-overflow:ellipsis}
-.pin{position:fixed;left:0;top:0;width:36px;height:36px;min-height:0;padding:0;border-radius:50% 50% 50% 6px;display:grid;place-items:center;color:var(--blue);pointer-events:auto}
-.pin.fire,.pin.road{background:var(--red);color:#fff}
-#side{display:none}
-@media(max-width:900px){#side{display:block}#left,#right{display:none}.panels #left,.panels #right{display:grid;z-index:5}.panels #right{top:auto;left:12px;right:auto;width:min(330px,calc(100% - 24px));bottom:212px;max-height:34vh;overflow:auto}#bar{flex-wrap:wrap;gap:6px}.stat,.box{padding:5px 9px;min-height:40px}.stat b{font-size:16px}.stat span{font-size:12px}#bar .cn{display:none}.gap{display:none}#toast{top:122px}.menu,#left{top:120px}#wx span{display:none}.card{width:88px}.card img{height:58px}#info{bottom:206px;left:12px;right:12px;width:auto}#title{inset:auto 0 0 0;max-height:74%}#title h1{font-size:38px}}
-@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+#bar{position:fixed;top:max(10px,env(safe-area-inset-top));left:12px;right:12px;display:flex;gap:8px;align-items:flex-start;pointer-events:none}#bar>*{pointer-events:auto}
+.stat{padding:6px 13px 7px;line-height:1.2;min-height:46px}.stat b{display:block;font-size:18px;font-variant-numeric:tabular-nums;white-space:nowrap}.stat span{font-size:13px;color:var(--soft);white-space:nowrap}
+.stat.bad b,.bad{color:var(--red)!important}.gap{flex:1}
+.box{display:flex;align-items:center;gap:7px;min-height:42px}
+#worldb{--c:var(--blue);--t:#fff}#side{--c:var(--orange);--t:var(--ink);display:none}
+.num{background:var(--yellow);color:var(--ink);border-radius:9px;min-width:19px;padding:0 5px;font-size:13px;line-height:19px;text-align:center}.num:empty{display:none}
+#speeds{display:flex;margin-top:6px}#speeds button{margin:0;padding:6px 10px;min-width:40px;border-radius:0}#speeds button:first-child{border-radius:3px 0 0 3px}#speeds button:last-child{border-radius:0 3px 3px 0}
+.menu{position:fixed;top:70px;right:12px;padding:10px 12px;z-index:9;display:grid;gap:2px;min-width:230px}
+.menu label{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:42px;font-weight:500}
+#left{position:fixed;left:12px;top:72px;width:236px;display:grid;gap:12px}
+.need{display:grid;grid-template-columns:19px 1fr auto;gap:3px 8px;align-items:center;padding:4px 0}.need em{font-style:normal;font-variant-numeric:tabular-nums;color:var(--soft);font-size:14px}.need .meter,.need small{grid-column:1/-1}.need small{font-size:13px;color:var(--soft)}.need.low{color:var(--red)}
+#taxes{display:flex;align-items:center;gap:9px;margin-top:5px}#taxes input{flex:1;min-width:0}
+#goals ul{list-style:none;margin:0 0 6px;padding:0}#goals li{display:grid;grid-template-columns:18px 1fr auto;gap:8px;padding:3px 0;align-items:center}#goals li i{width:16px;height:16px;border-radius:2px;background:var(--line);box-shadow:inset 0 -3px 0 #0001}#goals li.done i{background:linear-gradient(#ffffff59 0 5px,#0000 5px),var(--green)}#goals em{font-style:normal;color:var(--soft);font-variant-numeric:tabular-nums;font-size:14px}#goals p{font-size:14px;color:var(--soft)}
+#right{position:fixed;right:12px;top:72px;width:290px}
+.ask{display:grid;grid-template-columns:22px 1fr;gap:9px;text-align:left;width:100%;padding:9px 11px 13px;font-weight:400;align-items:start;margin:9px 0 7px}.ask svg{color:var(--blue)}.ask em{display:block;font-style:normal;color:var(--soft);font-size:13px;margin-top:2px}.ask i{position:absolute;left:0;bottom:0;height:4px;width:var(--l);background:var(--blue);border-radius:0 2px 0 3px}
+#asks{overflow:auto;scrollbar-width:thin;margin:0 -6px;padding:0 6px}#asks p{color:var(--soft)}
+#info{position:fixed;right:12px;bottom:222px;width:290px;user-select:text;-webkit-user-select:text;z-index:4}#info h3{margin:0 0 4px;font-size:18px}#info p{margin:0 0 7px}#info .q{color:var(--soft);font-size:14px}.row{display:flex;flex-wrap:wrap;gap:4px 8px}
+#dock{position:fixed;left:260px;bottom:max(12px,env(safe-area-inset-bottom));width:min(1000px,calc(100% - 272px));border-radius:5px;padding:7px 12px 9px;background:radial-gradient(circle at 12px 11px,#8b979e 0 5.2px,#4c575d 6px 7.4px,#0000 8px) 0 0/24px 24px,#65727a;box-shadow:inset 0 1px 0 #96a2a8,0 4px 0 #434d53,0 9px 14px #0a141a55}
+#tabs{display:flex;gap:7px;overflow-x:auto;scrollbar-width:none;padding-bottom:3px}#tabs button{white-space:nowrap;min-height:38px;padding:6px 13px;--t:#fff}#tabs button[aria-pressed=true]{--c:var(--tile);--t:var(--ink)}
+[data-t=homes]{--c:var(--red)}[data-t=supply]{--c:var(--blue)}#tabs [data-t=work]{--c:var(--yellow);--t:var(--ink)}[data-t=service]{--c:var(--green)}#tabs [data-t=bricks]{--c:var(--orange);--t:var(--ink)}[data-t=break]{--c:#2d363b}
+#cards{display:flex;gap:9px;overflow-x:auto;padding:4px 2px 5px;scrollbar-width:thin;scrollbar-color:#a9b2b6 #0000}
+.card{flex:none;width:104px;padding:0 0 6px;text-align:center;line-height:1.2;overflow:visible}
+.card img{display:block;width:100%;height:62px;object-fit:contain;pointer-events:none;border-radius:3px 3px 0 0}
+.card b{display:block;font-size:13.500px;padding:4px 3px 1px;font-weight:600}.card span{font-size:13px;color:var(--soft);font-variant-numeric:tabular-nums;font-weight:400}.card[aria-pressed=true] span{color:var(--ink)}
+.card[data-off] img{filter:grayscale(1);opacity:.45}.card.plain{padding-top:14px;min-height:70px}
+#paints{display:grid;grid-template-rows:repeat(3,28px);grid-auto-flow:column;grid-auto-columns:30px;gap:6px;flex:none;align-content:center;padding:0 4px}
+#paints button{min-height:0;padding:0;margin:0;border-radius:50%;box-shadow:inset 0 0 0 5px color-mix(in srgb,var(--c) 84%,#000),0 2px 0 #0004;transform:none}#paints button::before{content:none}#paints button[aria-pressed=true]{outline:3px solid #fff;outline-offset:1px}
+#foot{display:flex;gap:9px;align-items:center;color:#fff;font-size:14px;min-height:22px}#foot p{flex:1;background:#434d53;border-radius:3px;padding:3px 9px}#foot p:not(:has(:not(:empty))){background:none}#foot button{min-height:34px;padding:4px 13px}
+#foot:not(:has(button:not([hidden]))):not(:has(span:not(:empty))){display:none}
+#confirm{position:absolute;left:0;right:0;bottom:calc(100% + 14px);display:flex;gap:10px;justify-content:center}#confirm button{min-height:50px;min-width:92px;font-size:17px}
+#toast{position:fixed;left:50%;top:80px;transform:translate(-50%,-14px);--c:var(--dark);--t:#fff;padding:10px 17px;opacity:0;visibility:hidden;transition:.25s;pointer-events:none;z-index:12;width:max-content;max-width:min(440px,90vw);text-align:center;font-weight:500}
+body:has(#guide:not([hidden])).play #toast{top:172px}#toast.show{opacity:1;visibility:visible;transform:translate(-50%,0)}#toast.good{--c:var(--green)}#toast.warn{--c:var(--red)}
+#guide{position:fixed;left:50%;top:74px;transform:translateX(-50%);--c:var(--yellow);padding:11px 14px 11px 16px;width:min(430px,calc(100% - 24px));z-index:3;display:flex;gap:12px;align-items:center}#guide p{flex:1;font-weight:500}#guide small{display:block;font-weight:400;font-size:13px}#guide button{flex:none}
+.nudge{animation:nudge 1.1s ease-in-out infinite alternate;z-index:2}@keyframes nudge{from{outline:3px solid #f6c32400;outline-offset:2px}to{outline:4px solid var(--yellow);outline-offset:3px}}
+#visitbar{position:fixed;left:50%;bottom:max(16px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;gap:10px;align-items:center;padding:7px 14px 8px 18px;max-width:calc(100% - 24px);background:var(--tile);border-radius:4px;box-shadow:0 3px 0 #a9b2b6,0 6px 10px #0a141a38}#visitbar b{font-size:17px;margin-right:6px}
+
+/* ---- world ---- */
+#world{position:fixed;right:12px;top:72px;width:min(430px,calc(100% - 24px));max-height:calc(100dvh - 90px);overflow:auto;z-index:8;padding:12px 16px 18px}
+#world h2{font-size:20px}#world h2 button{font-size:15px}#world h3{font-size:16px;margin:16px 0 4px}#world p{margin:0 0 9px}#world .wide{width:100%;min-height:48px}
+#wtabs{display:grid;grid-template-columns:repeat(4,auto);gap:7px;margin-bottom:12px}#wtabs button{padding:6px 4px}
+.city{display:flex;gap:9px;align-items:center;padding:7px 0;border-top:2px solid var(--line)}.city>div{flex:1;min-width:0}.city b{display:block;overflow-wrap:anywhere}.city span{font-size:14px;color:var(--soft);display:block}.city em{font-style:normal;font-size:14px;color:var(--green);font-weight:600}
+.code{display:flex;gap:9px;align-items:center}.code input{flex:1;min-width:0}
+.big{display:block;font-size:26px;font-weight:800;letter-spacing:.03em;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text;margin:2px 0}.big.long{font-size:19px}
+.invite{--c:var(--yellow);padding:12px 14px;margin:8px 0 14px}.invite .row{margin-top:2px}
+#wnick{width:100%;margin:4px 0 6px}
+.pick{display:flex;gap:7px;flex-wrap:wrap}.pick button{flex:1;padding:7px 6px}
+details{margin-top:16px}summary{font-weight:700;cursor:pointer;padding:6px 0}
+.flag{position:fixed;left:0;top:0;color:#fff;font-size:13px;font-weight:600;padding:3px 9px;border-radius:3px 3px 3px 0;pointer-events:none;white-space:nowrap;max-width:160px;overflow:hidden;text-overflow:ellipsis}
+.pin{position:fixed;left:0;top:0;width:34px;height:34px;min-height:0;padding:0;margin:0;display:grid;place-items:center;--t:var(--blue);pointer-events:auto;transition:none}.pin.fire,.pin.road{--c:var(--red);--t:#fff}
+.pin::before{background-size:50% 5px}
+
+@media(max-width:1180px){#bar .box span:not(.num){display:none}#guide{left:260px;right:314px;transform:none;width:auto}}
+@media(max-width:900px){
+  #side{display:flex}#panes{display:none}.panels #panes{display:grid;gap:12px;position:fixed;z-index:6;left:8px;right:8px;top:118px;max-height:calc(100dvh - 134px);overflow:auto;align-content:start;padding-bottom:8px}#left,#right{position:static;width:auto}#asks{max-height:none!important}
+  #bar{flex-wrap:wrap;gap:4px 7px;left:8px;right:8px;top:max(6px,env(safe-area-inset-top))}#bar .cn{display:none}.stat{flex:1;padding:4px 9px 5px;min-height:40px}.stat b{font-size:16px}.stat span{font-size:12px}.gap{flex:0 0 100%;height:0}.box{padding:7px 11px;min-height:40px}#speeds{margin-left:auto;margin-top:6px}#speeds button{min-width:36px;padding:6px 4px;min-height:40px}
+  .menu,#world{top:112px}#world{left:8px;right:8px;width:auto;max-height:calc(100dvh - 124px)}#toast{top:118px}#guide{left:8px;right:8px;top:116px;padding:8px 12px}
+  #dock{left:6px;width:calc(100% - 12px);padding:4px 8px 6px;bottom:max(6px,env(safe-area-inset-bottom))}#tabs{gap:5px}#tabs button{min-height:40px;padding:6px 9px;font-size:14px}.card{width:86px}.card img{height:50px}#about{display:none}#foot p:not(:has(#hint:not(:empty))){background:none}#foot button{min-height:40px}
+  .fold #cards,.fold #foot{display:none}
+  #info{bottom:200px;left:8px;right:8px;width:auto}
+  /* a trace of transparency: some browsers drop the canvas behind a full-width opaque sheet */
+  #title{background-color:#89bbdbf4;inset:auto 0 0 0;width:100%;max-height:72%;padding:14px 14px 22px}#title h1{margin-top:4px}#title h1 span{height:46px;font-size:28px}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}.nudge{animation:none;outline:4px solid var(--yellow);outline-offset:3px}}
 </style>
 </head>
 <body class="title">
 <canvas id="view" tabindex="0" aria-label="Your city"></canvas>
 <div id="pins" class="hud"></div>
 <main id="title">
-  <div><h1>Brickford</h1></div>
-  <p>Build a city from bricks, brick by brick. People move in, and they will tell you what they need.</p>
+  <h1 aria-label="Brickford"><span class="brick" style="--c:var(--red);--t:#fff" aria-hidden="true">B</span><span class="brick" style="--c:var(--yellow);--t:var(--ink)" aria-hidden="true">r</span><span class="brick" style="--c:var(--blue);--t:#fff" aria-hidden="true">i</span><span class="brick" style="--c:var(--green);--t:#fff" aria-hidden="true">c</span><span class="brick" style="--c:var(--white);--t:var(--ink)" aria-hidden="true">k</span><span class="brick" style="--c:var(--red);--t:#fff" aria-hidden="true">f</span><span class="brick" style="--c:var(--yellow);--t:var(--ink)" aria-hidden="true">o</span><span class="brick" style="--c:var(--blue);--t:#fff" aria-hidden="true">r</span><span class="brick" style="--c:var(--green);--t:#fff" aria-hidden="true">d</span></h1>
+  <div id="tinvite" class="brick" hidden></div>
   <button id="cont" hidden></button>
-  <fieldset><legend>Era</legend><div class="eras">
-    <button data-era="old" aria-pressed="true"><b>Old town</b>Wells, windmills, carts and cobbles</button>
-    <button data-era="new" aria-pressed="false"><b>Modern city</b>High-rises, traffic, power and glass</button></div></fieldset>
-  <fieldset><legend>Weather</legend><div id="skies"></div></fieldset>
-  <div><label for="name">City name</label><input id="name" maxlength="24" placeholder="Brickford" autocomplete="off"></div>
-  <button id="go">Start building</button>
+  <div class="tile">
+    <p id="lead">Build a city brick by brick. People move in, and they will tell you what they need.</p>
+    <fieldset><legend>Era</legend><div class="eras">
+      <button data-era="old" aria-pressed="true"><b>Old town</b>Wells, windmills, carts and cobbles</button>
+      <button data-era="new" aria-pressed="false"><b>Modern city</b>High-rises, traffic, power and glass</button></div></fieldset>
+    <fieldset><legend>Weather</legend><div id="skies"></div></fieldset>
+    <div><label for="name">City name</label><input id="name" maxlength="24" placeholder="Brickford" autocomplete="off"></div>
+    <button id="go" class="main">Start building</button>
+  </div>
+  <div id="tmore"><button id="tjoin" hidden>Join a friend</button><button id="tkeep">Restore a city</button></div>
+  <div id="tform" class="tile" hidden><label for="tcode" id="tlabel"></label><div><input id="tcode" autocomplete="off" autocapitalize="characters" spellcheck="false"><button id="tok" class="go">Restore</button></div><p id="thelp"></p></div>
 </main>
 <div class="hud">
   <div id="bar">
@@ -123,29 +158,48 @@ b,h1,h3{font-weight:600}
     <div class="stat"><b id="ppl"></b><span>people</span></div>
     <div class="stat" id="joybox"><b id="joy"></b><span>happy</span></div>
     <div class="gap"></div>
-    <button id="side" class="box">Needs</button>
-    <button id="worldb" class="box">World</button>
+    <button id="side" class="box" aria-label="Needs, goals and wishes"></button>
+    <button id="worldb" class="box" aria-label="World"></button>
     <button id="wx" class="box" aria-label="Weather"></button>
-    <div id="speeds" class="box" role="group" aria-label="Speed"><button data-s="0" aria-label="Pause">❚❚</button><button data-s="1">1×</button><button data-s="2">2×</button><button data-s="4">4×</button></div>
-    <button id="gear" class="box">Menu</button>
+    <div id="speeds" class="brick" role="group" aria-label="Speed"><button data-s="0" aria-label="Pause">❚❚</button><button data-s="1">1×</button><button data-s="2">2×</button><button data-s="4">4×</button></div>
+    <button id="gear" class="box" aria-label="Menu"></button>
   </div>
   <div id="wmenu" class="menu" hidden></div>
   <div id="smenu" class="menu" hidden>
-    <label>Picture quality<select id="q"><option value="2">High</option><option value="1">Medium</option><option value="0">Fast</option></select></label>
+    <label>Picture quality<select id="q"><option value="3">Best</option><option value="2">High</option><option value="1">Medium</option><option value="0">Fast</option></select></label>
     <label>Miniature lens blur<input id="tilt" type="checkbox" checked></label>
     <label>Sound<input id="snd" type="checkbox" checked></label>
-    <button id="leave">Save and leave</button>
+    <button id="again">Show first steps</button>
+    <button id="leave" class="main">Save and leave</button>
   </div>
-  <div id="left"><section class="panel"><h2>Needs</h2><div id="needs"></div><label id="taxes">Tax <input id="taxr" type="range" min="0" max="20" value="10"><b id="taxv">10%</b></label></section></div>
-  <div id="right"><section class="panel"><h2>What people ask for <span id="askn"></span></h2><div id="asks"></div></section></div>
-  <section id="world" class="panel" hidden><h2>World <button id="wclose">Close</button></h2><p id="wtext"></p><div id="wnickbox" hidden><label for="wnick">Your name</label><input id="wnick" maxlength="24" autocomplete="nickname"></div><button id="wjoin">Share my city and join</button><button id="wtry" hidden>Start my own world</button><div id="wlist"></div><div id="wonline" hidden><button id="winvite">Copy invite link</button><button id="wquit">Stop sharing</button></div>
-    <h3>City codes</h3><p>A code is a snapshot of a city. It works for anyone who can open the game.</p><div class="code"><input id="wcode" placeholder="Paste a city code" aria-label="City code" autocomplete="off"><button id="wgo">Visit</button></div><button id="wcopy">Copy my city code</button></section>
-  <div id="visitbar"><b id="vname"></b><button id="vgift"></button><button id="vhome">Go home</button></div>
+  <div id="panes">
+  <div id="left"><section class="panel"><h2>Needs</h2><div id="needs"></div><label id="taxes">Tax <input id="taxr" type="range" min="0" max="20" value="10"><b id="taxv">10%</b></label></section><section class="panel" id="goals"></section></div>
+  <div id="right"><section class="panel"><h2>Wishes <span id="askn" class="num"></span></h2><div id="asks"></div></section></div>
+  </div>
+  <div id="guide" class="brick" hidden><p id="gtext"></p><button id="gskip">Skip</button></div>
+  <section id="world" class="panel" hidden><h2>World <button id="wclose">Close</button></h2>
+    <div id="wtabs" role="group" aria-label="World"><button data-p="cities">Cities</button><button data-p="trade">Trade</button><button data-p="week">Challenge</button><button data-p="keep">Backup</button></div>
+    <div id="p-cities"><p id="wtext"></p>
+      <div id="wnickbox" hidden><label for="wnick">Your name</label><input id="wnick" type="text" maxlength="24" autocomplete="nickname"></div>
+      <button id="wjoin" class="go wide">Share my city and join</button><button id="wtry" class="wide" hidden>Start my own world</button>
+      <div id="winvitebox" class="brick invite" hidden><span id="walone"></span><b id="wcodeshow" class="big"></b><div class="row"><button id="winvite">Copy invite link</button><button id="wsend">Send</button></div></div>
+      <div id="wlist"></div>
+      <div id="wother" hidden><h3><label for="wworld">Join a friend’s world</label></h3><div class="code"><input id="wworld" type="text" placeholder="World code or link" autocomplete="off" autocapitalize="characters" spellcheck="false"><button id="wmove" class="go">Join</button></div></div>
+      <button id="wquit" hidden style="margin-top:18px">Stop sharing</button>
+      <details><summary>City codes</summary><p>A code is a snapshot of a city. It works for anyone who can open the game.</p><div class="code"><input id="wcode" type="text" placeholder="Paste a city code" aria-label="City code" autocomplete="off"><button id="wgo">Visit</button></div><button id="wcopy" class="wide">Copy my city code</button></details></div>
+    <div id="p-trade" hidden></div>
+    <div id="p-week" hidden></div>
+    <div id="p-keep" hidden><p>Your city is stored in this browser. Clearing the browser data deletes it.</p>
+      <div id="kcode" hidden><h3>Recovery code</h3><p id="ktext"></p><b id="kshow" class="big long" hidden></b><button id="kget" class="go wide">Get a recovery code</button></div>
+      <h3>Full save</h3><p>One long text with the whole city, coins and all. Keep it in a note, or paste it on another device.</p><button id="kcopy" class="wide">Copy full save</button>
+      <h3><label for="kin">Restore a city</label></h3><p id="khelp"></p><div class="code"><input id="kin" type="text" autocomplete="off" spellcheck="false"><button id="kok">Restore</button></div></div>
+  </section>
+  <div id="visitbar"><b id="vname"></b><button id="vgift" class="go"></button><button id="vhome">Go home</button></div>
   <section id="info" class="panel" hidden></section>
-  <div id="dock"><div id="tabs"></div><div id="cards"></div><div id="foot"><p><span id="about"></span> <span id="hint"></span></p><button id="turn" title="Key R">Turn</button><button id="stop" hidden>Done</button></div></div>
+  <div id="dock"><div id="confirm" hidden><button id="cno">Cancel</button><button id="cturn">Turn</button><button id="cok" class="go">Build</button></div><div id="tabs"></div><div id="cards"></div><div id="foot"><p><span id="about"></span> <span id="hint"></span></p><button id="turn" title="Key R" hidden>Turn</button><button id="stop" class="go" hidden>Done</button></div></div>
 </div>
-<div id="toast" role="status"></div>
-<div id="load">Unpacking bricks</div>
+<div id="toast" class="brick" role="status"></div>
+<div id="load" class="brick">Unpacking bricks</div>
 <script src="js/config.js"></script>
 <script type="module" src="js/main.js"></script>
 </body>

@@ -1,6 +1,7 @@
 import bpy, sys, json, math, random, time
 import numpy as np
 from town import T
+import wonders
 from animals import A
 from kit import *
 B=.045
@@ -176,4 +177,7 @@ for g,obs in groups.items():
     bpy.ops.object.select_all(action='DESELECT')
     for o in obs: o.select_set(True)
     bpy.ops.export_scene.gltf(filepath=f'../raw_{g}.glb',export_format='GLB',use_selection=True,export_yup=True,export_apply=False,export_materials='NONE',export_vertex_color='ACTIVE',export_active_vertex_color_when_no_material=True,export_animations=False,export_normals=True,export_texcoords=True)
-json.dump({'colors':COL,'t':info,'a':A},open('../web/models/bricks.json','w'),separators=(',',':'))
+if not only:
+    import base64
+    json.dump({'colors':COL,'t':info,'a':A},open('../web/models/bricks-2.json','w'),separators=(',',':'))
+    for g in groups: json.dump({'glb':base64.b64encode(open(f'../raw_{g}.glb','rb').read()).decode()},open(f'../web/models/{g}-2.json','w'))
