@@ -108,8 +108,9 @@ body:has(#guide:not([hidden])).play #toast{top:172px}#toast.show{opacity:1;visib
 /* ---- world ---- */
 #world{position:fixed;right:12px;top:72px;width:min(430px,calc(100% - 24px));max-height:calc(100dvh - 90px);overflow:auto;z-index:8;padding:12px 16px 18px}
 #world h2{font-size:20px}#world h2 button{font-size:15px}#world h3{font-size:16px;margin:16px 0 4px}#world p{margin:0 0 9px}#world .wide{width:100%;min-height:48px}
-#wtabs{display:grid;grid-template-columns:repeat(4,auto);gap:7px;margin-bottom:12px}#wtabs button{padding:6px 4px}
+#wtabs{display:grid;grid-auto-flow:column;grid-auto-columns:auto;gap:6px;margin-bottom:12px}#wtabs button{padding:6px 4px}
 .city{display:flex;gap:9px;align-items:center;padding:7px 0;border-top:2px solid var(--line)}.city>div{flex:1;min-width:0}.city b{display:block;overflow-wrap:anywhere}.city span{font-size:14px;color:var(--soft);display:block}.city em{font-style:normal;font-size:14px;color:var(--green);font-weight:600}
+.city .two{flex:none;display:flex;flex-direction:column;gap:6px}.city .two button{padding:4px 10px}.city div>em{display:block}.note{border-top:2px solid var(--line);padding:9px 0 4px;margin-top:10px}.note p{margin:0 0 6px}.tick{display:flex;gap:9px;align-items:center;margin:9px 0 4px;cursor:pointer}.tick input{width:20px;height:20px;flex:none}#wtabs .new{position:relative}#wtabs .new::after{content:"";position:absolute;right:4px;top:5px;width:9px;height:9px;border-radius:50%;background:var(--red)}#visitbar button{white-space:nowrap}#visitbar button[aria-pressed=true]{--c:var(--yellow)}#ffound+.note{margin-top:16px}
 .code{display:flex;gap:9px;align-items:center}.code input{flex:1;min-width:0}
 .big{display:block;font-size:26px;font-weight:800;letter-spacing:.03em;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text;margin:2px 0}.big.long{font-size:19px}
 .invite{--c:var(--yellow);padding:12px 14px;margin:8px 0 14px}.invite .row{margin-top:2px}
@@ -131,6 +132,7 @@ details{margin-top:16px}summary{font-weight:700;cursor:pointer;padding:6px 0}
   /* a trace of transparency: some browsers drop the canvas behind a full-width opaque sheet */
   #title{background-color:#89bbdbf4;inset:auto 0 0 0;width:100%;max-height:72%;padding:14px 14px 22px}#title h1{margin-top:4px}#title h1 span{height:46px;font-size:28px}
 }
+@media(max-width:560px){#visitbar{flex-wrap:wrap;justify-content:center;gap:6px 10px;width:calc(100% - 24px);padding:9px 10px 12px}#visitbar b{flex:1 0 100%;text-align:center;margin:0 0 4px}}
 @media(max-width:430px){#speeds [data-s="2"]{display:none}#bar .box{padding:7px 9px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}.nudge{animation:none;outline:4px solid var(--yellow);outline-offset:3px}}
 </style>
@@ -183,23 +185,27 @@ details{margin-top:16px}summary{font-weight:700;cursor:pointer;padding:6px 0}
   </div>
   <div id="guide" class="brick" hidden><p id="gtext"></p><button id="gskip">Skip</button></div>
   <section id="world" class="panel" hidden><h2>World <button id="wclose">Close</button></h2>
-    <div id="wtabs" role="group" aria-label="World"><button data-p="cities">Cities</button><button data-p="trade">Trade</button><button data-p="week">Challenge</button><button data-p="keep">Backup</button></div>
+    <div id="wtabs" role="group" aria-label="World"><button data-p="cities">Cities</button><button data-p="find" hidden>Find</button><button data-p="trade">Trade</button><button data-p="week">Challenge</button><button data-p="keep">Backup</button></div>
     <div id="p-cities"><p id="wtext"></p>
-      <div id="wnickbox" hidden><label for="wnick">Your name</label><input id="wnick" type="text" maxlength="24" autocomplete="nickname"></div>
+      <div id="wnickbox" hidden><label for="wnick">Your name</label><input id="wnick" type="text" maxlength="24" autocomplete="nickname"><label class="tick"><input id="wfind" type="checkbox" checked><span>Let anyone find my city by its name</span></label></div>
       <button id="wjoin" class="go wide">Share my city and join</button><button id="wtry" class="wide" hidden>Start my own world</button>
       <div id="winvitebox" class="brick invite" hidden><span id="walone"></span><b id="wcodeshow" class="big"></b><div class="row"><button id="winvite">Copy invite link</button><button id="wsend">Send</button></div></div>
+      <div id="wsafe" class="note" hidden><p>Your city has a recovery code now. Write it down, or clearing this browser deletes the city for good.</p><button id="wshow">Show the code</button></div>
       <div id="wlist"></div>
       <div id="wother" hidden><h3><label for="wworld">Join a friend’s world</label></h3><div class="code"><input id="wworld" type="text" placeholder="World code or link" autocomplete="off" autocapitalize="characters" spellcheck="false"><button id="wmove" class="go">Join</button></div></div>
       <button id="wquit" hidden style="margin-top:18px">Stop sharing</button>
       <details><summary>City codes</summary><p>A code is a snapshot of a city. It works for anyone who can open the game.</p><div class="code"><input id="wcode" type="text" placeholder="Paste a city code" aria-label="City code" autocomplete="off"><button id="wgo">Visit</button></div><button id="wcopy" class="wide">Copy my city code</button></details></div>
+    <div id="p-find" hidden><label for="fname">City name</label><div class="code"><input id="fname" type="text" maxlength="24" autocomplete="off" spellcheck="false" enterkeyhint="search"><button id="fgo" class="go">Search</button></div>
+      <div id="ffollow"></div><div id="ffound"></div>
+      <div id="fme" class="note" hidden><p id="fmet"></p><button id="fopen"></button></div></div>
     <div id="p-trade" hidden></div>
     <div id="p-week" hidden></div>
     <div id="p-keep" hidden><p>Your city is stored in this browser. Clearing the browser data deletes it.</p>
-      <div id="kcode" hidden><h3>Recovery code</h3><p id="ktext"></p><b id="kshow" class="big long" hidden></b><button id="kget" class="go wide">Get a recovery code</button></div>
+      <div id="kcode" hidden><h3>Recovery code</h3><p id="ktext"></p><b id="kshow" class="big long" hidden></b><button id="kget" class="go wide">Get a recovery code</button><button id="knoted" class="wide" hidden>I wrote it down</button></div>
       <h3>Full save</h3><p>One long text with the whole city, coins and all. Keep it in a note, or paste it on another device.</p><button id="kcopy" class="wide">Copy full save</button>
       <h3><label for="kin">Restore a city</label></h3><p id="khelp"></p><div class="code"><input id="kin" type="text" autocomplete="off" spellcheck="false"><button id="kok">Restore</button></div></div>
   </section>
-  <div id="visitbar"><b id="vname"></b><button id="vgift" class="go"></button><button id="vhome">Go home</button></div>
+  <div id="visitbar"><b id="vname"></b><button id="vfollow" hidden>Follow</button><button id="vgift" class="go"></button><button id="vhome">Go home</button></div>
   <section id="info" class="panel" hidden></section>
   <div id="dock"><div id="confirm" hidden><button id="cno">Cancel</button><button id="cturn">Turn</button><button id="clook" hidden>Look</button><button id="cok" class="go">Build</button></div><div id="tabs"></div><div id="cards"></div><div id="foot"><p><span id="about"></span> <span id="hint"></span></p><button id="look" title="Key L" hidden>Other look</button><button id="turn" title="Key R" hidden>Turn</button><button id="stop" class="go" hidden>Done</button></div></div>
 </div>

@@ -7,8 +7,8 @@
 - `public/js/keep.js` saves as text and the encrypted recovery copy
 - `public/js/online.js` shared worlds on Supabase; `config.js` holds its public address and key
 - `blender/` brick models and the export script (`pip install bpy`, then `python build.py`; nations: `uz.py`, `us.py`, `uk.py`, built by `mkpacks.sh`)
-- Database tables and functions live in the Supabase project `brickford` (migrations `brickford_shared_world` and `brickford_trade_challenge_backup`)
+- Database tables and functions live in the Supabase project `brickford` (migrations `brickford_shared_world`, `brickford_trade_challenge_backup` and `brickford_find_and_follow`)
 
-A world is the code in the invite link (`?w=...`). Whoever has the link can see its cities.
+A world is the code in the invite link (`?w=...`). Whoever has the link can see its cities. Players can also make their city findable by name; it is hidden until they agree.
 
 Run locally: `npx serve public`
