@@ -52,6 +52,7 @@ input[type=range]::-moz-range-thumb{width:26px;height:26px;border:0;border-radiu
 
 /* ---- title ---- */
 #title{position:fixed;inset:0 auto 0 0;width:min(440px,100%);padding:max(14px,env(safe-area-inset-top)) 24px 28px;overflow:auto;display:flex;flex-direction:column;gap:13px;background:radial-gradient(circle at 12px 11px,#a4d0ec 0 5.2px,#6ba3c7 6px 7.4px,#0000 8px) 0 0/24px 24px,#89bbdb}
+#title .tile>*,#title .tile button{min-width:0}#title .nats{grid-template-columns:auto auto auto;gap:7px}#title .nats button{padding-left:7px;padding-right:9px;gap:6px;white-space:nowrap}#langs{display:flex;gap:7px}#langs button{flex:1;min-height:0;padding:5px 8px 6px;font-size:14px;--c:#fbfaf6}#langs button[aria-pressed=true]{--c:var(--yellow)}
 #title .tile{padding:12px 16px 14px;display:grid;gap:11px}
 #title h1{display:flex;gap:2px;margin:10px 0 2px}
 #title h1 span{flex:1;height:58px;display:grid;place-items:center;font-size:36px;font-weight:800;line-height:1;transition:transform .08s,box-shadow .08s}
@@ -122,6 +123,7 @@ details{margin-top:16px}summary{font-weight:700;cursor:pointer;padding:6px 0}
 .pin::before{background-size:50% 5px}
 
 .feast{position:fixed;left:0;top:0;pointer-events:auto;--c:var(--yellow);min-height:0;padding:5px 12px 6px;font-size:15px;white-space:nowrap}.photo .feast{display:none}#smenu input[type=range]{width:120px}
+#grow p{margin:0 0 9px;font-size:14px}#grow button{width:100%}#trial{position:fixed;left:50%;top:76px;transform:translateX(-50%);z-index:5;width:min(430px,calc(100% - 20px));background:var(--tile);border-radius:4px;border-top:5px solid var(--red);box-shadow:0 3px 0 #a9b2b6,0 6px 12px #0a141a48;padding:9px 14px 12px;display:grid;gap:5px;text-align:center;font-size:14px}#trial[hidden]{display:none}#trial b{font-size:19px}#trial button{justify-self:center;--c:#cfd6d9}.trial #toast{top:262px}.pin.hurt{animation:help 1s infinite alternate}@keyframes help{to{margin-top:-7px}}@media(prefers-reduced-motion:reduce){.pin.hurt{animation:none}}.walk :is(#trial,#grow),.photo :is(#trial,#grow){display:none!important}
 /* ---- views ---- */
 #vmenu button{display:flex;align-items:center;gap:10px;text-align:left}#vmenu kbd{margin-left:auto;font:inherit;font-size:13px;font-weight:500;color:var(--soft)}#swx,#pad,#wkhint,#walkbar{display:none}
 .walk :is(#bar,#dock,#left,#right,#guide,#visitbar,#world,.menu,.pin),.photo :is(#bar,#dock,#left,#right,#guide,#visitbar,#world,.menu,.pin,.flag,#info,#walkbar,#wkhint),.walk #info .row button:not([data-x=close]),.check #left{display:none!important}
@@ -139,6 +141,8 @@ details{margin-top:16px}summary{font-weight:700;cursor:pointer;padding:6px 0}
   #side{display:flex}#panes{display:none}.panels #panes{display:grid;gap:12px;position:fixed;z-index:6;left:8px;right:8px;top:118px;max-height:calc(100dvh - 134px);overflow:auto;align-content:start;padding-bottom:8px}#left,#right{position:static;width:auto}#asks{max-height:none!important}
   #bar{flex-wrap:wrap;gap:4px 7px;left:8px;right:8px;top:max(6px,env(safe-area-inset-top))}#bar .cn{display:none}.stat{flex:1;padding:4px 9px 5px;min-height:40px}.stat b{font-size:16px}.stat span{font-size:12px}.gap{flex:0 0 100%;height:0}.box{padding:7px 11px;min-height:40px}#speeds{margin-left:auto;margin-top:6px}#speeds button{min-width:36px;padding:6px 4px;min-height:40px}
   #wx{display:none}#swx{display:block}#check{left:8px;right:8px;top:112px;width:auto;padding:8px 10px}#checks{display:flex;overflow-x:auto;scrollbar-width:none;padding-bottom:3px}#checks button{flex:none}#check ul{display:none}#check .lg{margin:2px 0 2px}#check h2{margin:0}.chrow{display:flex;gap:10px;align-items:center;font-size:14px}#chtext{flex:1;line-height:1.3}#chgo{width:auto;flex:none;padding:7px 10px;margin:6px 0 4px}.check #toast{top:290px}
+  #trial{top:114px}
+  #title .nats button{font-size:14px;padding-left:5px;padding-right:6px;gap:5px}#wtabs{gap:4px}#wtabs button{font-size:13px;padding-left:4px;padding-right:4px}
   .menu,#world{top:112px}#world{left:8px;right:8px;width:auto;max-height:calc(100dvh - 124px)}#toast{top:118px}#guide{left:8px;right:8px;top:116px;padding:8px 12px}
   #dock{left:6px;width:calc(100% - 12px);padding:4px 8px 6px;bottom:max(6px,env(safe-area-inset-bottom))}#tabs{gap:5px}#tabs button{min-height:40px;padding:6px 9px;font-size:14px}.card{width:86px}.card img{height:50px}#about{display:none}#foot p:not(:has(#hint:not(:empty))){background:none}#foot button{min-height:40px}
   .fold #cards,.fold #foot{display:none}
@@ -156,6 +160,7 @@ details{margin-top:16px}summary{font-weight:700;cursor:pointer;padding:6px 0}
 <div id="pins" class="hud"></div>
 <main id="title">
   <h1 aria-label="Brickford"><span class="brick" style="--c:var(--red);--t:#fff" aria-hidden="true">B</span><span class="brick" style="--c:var(--yellow);--t:var(--ink)" aria-hidden="true">r</span><span class="brick" style="--c:var(--blue);--t:#fff" aria-hidden="true">i</span><span class="brick" style="--c:var(--green);--t:#fff" aria-hidden="true">c</span><span class="brick" style="--c:var(--white);--t:var(--ink)" aria-hidden="true">k</span><span class="brick" style="--c:var(--red);--t:#fff" aria-hidden="true">f</span><span class="brick" style="--c:var(--yellow);--t:var(--ink)" aria-hidden="true">o</span><span class="brick" style="--c:var(--blue);--t:#fff" aria-hidden="true">r</span><span class="brick" style="--c:var(--green);--t:#fff" aria-hidden="true">d</span></h1>
+  <div id="langs" role="group" aria-label="Language" translate="no"></div>
   <div id="tinvite" class="brick" hidden></div>
   <button id="cont" hidden></button>
   <div class="tile">
@@ -189,9 +194,12 @@ details{margin-top:16px}summary{font-weight:700;cursor:pointer;padding:6px 0}
   <div id="vmenu" class="menu" hidden></div>
   <div id="smenu" class="menu" hidden>
     <button id="swx">Weather</button>
+    <label>Language<select id="lang" translate="no"></select></label>
     <label>Nationality<select id="nat"><option value="uz">Uzbek</option><option value="us">American</option><option value="uk">British</option><option value="">Classic</option></select></label>
     <label>Picture quality<select id="q"><option value="3">Best</option><option value="2">High</option><option value="1">Medium</option><option value="0">Fast</option></select></label>
     <label>Miniature lens blur<input id="tilt" type="checkbox" checked></label>
+    <label>Disasters<input id="trials" type="checkbox"></label>
+    <button id="strike">Start a rescue now</button>
     <label>Sounds<input id="snd" type="checkbox" checked></label>
     <label>Music<input id="mus" type="range" min="0" max="100" step="5" aria-label="Music volume"></label>
     <button id="again">Show first steps</button>
@@ -214,7 +222,7 @@ details{margin-top:16px}summary{font-weight:700;cursor:pointer;padding:6px 0}
       <button id="wquit" hidden style="margin-top:18px">Stop sharing</button>
       <details><summary>City codes</summary><p>A code is a snapshot of a city. It works for anyone who can open the game.</p><div class="code"><input id="wcode" type="text" placeholder="Paste a city code" aria-label="City code" autocomplete="off"><button id="wgo">Visit</button></div><button id="wcopy" class="wide">Copy my city code</button></details></div>
     <div id="p-find" hidden><label for="fname">City name</label><div class="code"><input id="fname" type="text" maxlength="24" autocomplete="off" spellcheck="false" enterkeyhint="search"><button id="fgo" class="go">Search</button></div>
-      <div id="ffollow"></div><div id="ffound"></div>
+      <div id="ffollow"></div><div id="ffound"></div><div id="fbook"></div>
       <div id="fme" class="note" hidden><p id="fmet"></p><button id="fopen"></button></div></div>
     <div id="p-trade" hidden></div>
     <div id="p-week" hidden></div>
@@ -223,11 +231,13 @@ details{margin-top:16px}summary{font-weight:700;cursor:pointer;padding:6px 0}
       <h3>Full save</h3><p>One long text with the whole city, coins and all. Keep it in a note, or paste it on another device.</p><button id="kcopy" class="wide">Copy full save</button>
       <h3><label for="kin">Restore a city</label></h3><p id="khelp"></p><div class="code"><input id="kin" type="text" autocomplete="off" spellcheck="false"><button id="kok">Restore</button></div></div>
   </section>
+  <section id="grow" class="panel" hidden><h2>Ready for a new age</h2><p>Your old town can become a modern city. New buildings are modern, and you change the old ones district by district. Protected ones form a historic centre.</p><button id="growb" class="go"></button></section>
+  <section id="trial" role="status" hidden></section>
   <section id="check" class="panel" hidden><h2>City check <button id="chclose">Close</button></h2><div id="checks" role="group" aria-label="What to check"></div><div class="chrow"><div id="chtext"></div><button id="chgo">Show me one</button></div></section>
   <p id="wkhint"></p><div id="pad" aria-hidden="true"><i></i></div><div id="walkbar"><button id="wkstop">Stop walking</button><button id="wkphoto">Photo</button></div>
   <div id="photobar" hidden><label class="t">Time <b id="phc"></b><input id="pht" type="range" min="0" max="95" step="1"></label><label>Weather<select id="phw"></select></label><label class="tick"><input id="phn" type="checkbox" checked><span>City name</span></label><label id="phblur" class="tick"><input id="phb" type="checkbox"><span>Miniature blur</span></label><div class="row"><button id="phtake" class="go">Take picture</button><button id="phdone">Done</button></div></div>
   <div id="shot" role="dialog" aria-label="Your picture" hidden><img id="shimg" alt="Picture of your city"><div class="row"><button id="shsave" class="go">Save picture</button><button id="shsend" class="go">Send</button><button id="shback">Back</button></div></div>
-  <div id="visitbar"><b id="vname"></b><button id="vfollow" hidden>Follow</button><button id="vgift" class="go"></button><button id="vhome">Go home</button></div>
+  <div id="visitbar"><b id="vname"></b><button id="vfollow" hidden>Follow</button><button id="vsign" hidden>Sign</button><button id="vgift" class="go"></button><button id="vhome">Go home</button></div>
   <section id="info" class="panel" hidden></section>
   <div id="dock"><div id="confirm" hidden><button id="cno">Cancel</button><button id="cturn">Turn</button><button id="clook" hidden>Look</button><button id="cok" class="go">Build</button></div><div id="tabs"></div><div id="cards"></div><div id="foot"><p><span id="about"></span> <span id="hint"></span></p><button id="look" title="Key L" hidden>Other look</button><button id="turn" title="Key R" hidden>Turn</button><button id="stop" class="go" hidden>Done</button></div></div>
 </div>

@@ -66,6 +66,10 @@ export class Online extends Net {
   async setFindable(on) { try { const ok = await this.rpc('set_findable', { p_id: this.uid, p_secret: this.secret, p_on: on }); if (ok) this.findable = on; return ok; } catch { return false; } }
   async follow(id, on) { try { const ok = await this.rpc('follow_city', { p_id: this.uid, p_secret: this.secret, p_target: id, p_on: on }); if (ok) await this.reach(); return ok; } catch { return false; } }
 
+  // ---- guestbook: a stamp, never free text ----
+  async sign(id, stamp) { try { const ok = await this.rpc('sign_guestbook', { p_id: this.uid, p_secret: this.secret, p_city: id, p_stamp: stamp }); if (ok) this.tell(id); return ok; } catch { return false; } }
+  async book(id = this.uid) { try { const l = await this.rpc('read_guestbook', { p_id: this.uid, p_secret: this.secret, p_city: id }); return l.map(g => ({ ...this.cards([{ id: g.visitor, nick: g.nick, name: g.name }])[0], open: g.open, stamp: g.stamp, days: g.days })).filter(g => g.id); } catch { return null; } }
+
   // ---- trade ----
   async shop() { try { this.market = await this.rpc('list_offers', { p_world: this.world }); this.on.market(); } catch {} }
   tell(to) { this.ch?.send({ type: 'broadcast', event: 'market', payload: { to } }); this.shop(); }

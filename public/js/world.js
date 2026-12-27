@@ -6,6 +6,7 @@ import { key } from './sim.js';
 import { NATIONS } from './nations.js';
 import { Animals } from './animals.js';
 import { Life } from './life.js';
+import { Trips } from './trips.js';
 import { Batch, BrickPool, brickGeo, plastic, PLA, PAINT, MET, WIN, WAT, LAMP } from './brick.js';
 
 const lin = hex => { const c = new THREE.Color('#' + hex); return [c.r, c.g, c.b]; };
@@ -24,9 +25,9 @@ export class World {
     this.pool = new BrickPool(this.g, this.mat); this.top = new Float32Array(W * W); this.base = new Float32Array(W * W); this.agents = []; this.spinners = []; this.angle = 0;
     this.plates = new Batch(this.g, brickGeo(1, TILE, 1.2, TILE), this.mat, { cap: 400, shadow: false });
     this.studHi = new Batch(this.g, this.studTile(12, true), this.mat, { cap: 120, shadow: false }); this.studLo = new Batch(this.g, this.studTile(6, false), this.mat, { cap: 400, shadow: false }); this.studs = new Map(); this.studNo = { add: () => ({ batch: this.studNo }), remove() {} };
-    this.contact(); this.particles(); this.animals = new Animals(this); this.life = new Life(this); this.rising = [];
+    this.contact(); this.particles(); this.animals = new Animals(this); this.life = new Life(this); this.trips = new Trips(this); this.wets = []; this.rising = [];
   }
-  async load(era, nat = '', onProgress) {
+  async load(era, nat = '', onProgress, both = false) {   // both: a modern city that kept old buildings
     const L = new GLTFLoader(), get = async n => {
       if (this.geo['@' + n]) return; const r = await fetch(`models/${n}.json`); if (!r.ok) throw new Error('models are missing'); const rd = r.body.getReader(), parts = []; let got = 0; for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; this.loaded = (this.loaded || 0) + value.length; onProgress?.({ loaded: this.loaded }); }
       const file = JSON.parse(await new Blob(parts).text()); if (file.t) { Object.assign(this.info, file.t); this.colorList = Object.values(file.colors).map(lin); } const bin = atob(file.glb), buf = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i); const g = await L.parseAsync(buf.buffer, ''); g.scene.updateMatrixWorld(true);
@@ -34,16 +35,16 @@ export class World {
         const p = s.attributes.position, n0 = s.attributes.normal, uv = s.attributes.uv, a = new Float32Array(p.count * 3), b = new Float32Array(p.count * 3), c = new Float32Array(p.count * 2), v = new THREE.Vector3(), sc = new THREE.Vector3().setFromMatrixScale(o.matrixWorld).x;
         for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld).toArray(a, i * 3); v.fromBufferAttribute(n0, i).normalize().toArray(b, i * 3); c[i * 2] = uv.getX(i); c[i * 2 + 1] = uv.getY(i); }
         d.setAttribute('position', new THREE.BufferAttribute(a, 3)); d.setAttribute('normal', new THREE.BufferAttribute(b, 3)); d.setAttribute('uv', new THREE.BufferAttribute(c, 2)); d.setAttribute('color', s.attributes.color);
-        this.geo[o.name || o.parent.name] = d; });
+        this.geo[(o.name || o.parent.name).replace(/^more_/, '')] = d; });
       this.geo['@' + n] = true;
     };
     if (!this.info) { const j = await (await fetch('models/bricks-2.json')).json(); this.info = j.t; this.animalInfo = j.a; this.colors = Object.fromEntries(Object.entries(j.colors).map(([k, v]) => [k, lin(v)])); this.colorList = Object.values(this.colors); }
-    await Promise.all([get('common-2'), get(era + '-2'), nat && get(`${nat}-${era}-1`)]); get(`life-${era}-1`).then(() => { this.life.next = 0; }).catch(() => {});   // the city also works without its street life
+    await Promise.all([get('common-2'), ...(both && era === 'new' ? ['old', 'new'] : [era]).flatMap(e => [get(e + '-2'), get(`more-${e}-1`), nat && get(`${nat}-${e}-1`)])]); get(`life-${era}-1`).then(() => { this.life.next = 0; }).catch(() => {});   // the city also works without its street life
   }
   /** The nation's own version of a model, if it has one. */
-  skin(name) { const s = this.sim, n = s.nat && `${s.nat}_${s.era}_${name}`; return n && this.geo[n] ? n : null; }
+  skin(name, era = this.sim.era) { const s = this.sim, n = s.nat && `${s.nat}_${era}_${name}`; return n && this.geo[n] ? n : null; }
   /** Every design a building can have here. */
-  looks(role, level = 1) { const { era, nat } = this.sim, k = `${era}_${role}` + (role === 'home' ? level : ''), l = role === 'home' ? ['a', 'b'] : ['', 'b'], f = p => l.map(x => p + x).filter(x => this.info[x]), own = nat ? f(`${nat}_${k}`) : []; return own.length ? own : f(k); }
+  looks(role, level = 1, era = this.sim.era) { const { nat } = this.sim, k = `${era}_${role}` + (role === 'home' ? level : ''), l = role === 'home' ? ['a', 'b'] : ['', 'b'], f = p => l.map(x => p + x).filter(x => this.info[x]), own = nat ? f(`${nat}_${k}`) : []; return own.length ? own : f(k); }
   B(name) { return this.batch[name] ??= new Batch(this.g, this.geo[name], this.mat, { cap: 8 }); }
   studTile(seg, bevel) {
     const one = brickGeo(0, 1, .4, 1), p = [], n = [], u = [], idx = [], pr = bevel ? [[.3, 0, 1, 0, .5], [.3, .16, 1, 0, 1], [.27, .2, 0, 1, 1]] : [[.3, 0, 1, 0, .6], [.3, .2, .5, .8, 1]]; one.dispose();
@@ -72,7 +73,7 @@ export class World {
     this.phys?.land(tiles, TILE); this.syncStuds();
   }
   clear() {
-    this.animals.reset(); this.life.reset(); this.rising = []; this.landItems?.clear();
+    this.animals.reset(); this.life.reset(); this.trips.reset(); this.wets.length = 0; this.rising = []; this.landItems?.clear();
     for (const b of Object.values(this.batch)) b.clear(); for (const b of this.pool.map.values()) b.clear(); for (const b of [this.plates, this.studHi, this.studLo, this.shade]) b.clear();
     this.phys?.live.splice(0).forEach(o => o.body && this.phys.w.removeRigidBody(o.body)); if (this.phys) for (const id of [...this.phys.walls.keys()]) this.phys.unwall(id);
     for (const m of [this.shown, this.roads, this.treeItems, this.free, this.cells, this.studs]) m.clear(); this.builds = []; this.agents = []; this.spinners = []; this.top.fill(0); this.base.fill(0); this.bits.length = 0;
@@ -88,15 +89,15 @@ export class World {
     for (const [k, it] of this.studs) { const d = Math.hypot(cam.x - tileX(k % N), cam.y, cam.z - tileX((k / N) | 0)), b = this.lite ? (d < 130 ? this.studLo : this.studNo) : d < 62 ? this.studHi : this.studLo; if (it.batch !== b) { it.batch.remove(it); this.studs.set(k, b.add(at(tileX(k % N), 0, tileX((k / N) | 0)).clone(), this.grass[k])); } }
   }
   syncRoads() {
-    const sim = this.sim; for (let k = 0; k < N * N; k++) { const i = k % N, j = (k / N) | 0, r = sim.grid[k] === 'road', m = r ? (sim.isRoad(i, j - 1) ? 1 : 0) | (sim.isRoad(i + 1, j) ? 2 : 0) | (sim.isRoad(i, j + 1) ? 4 : 0) | (sim.isRoad(i - 1, j) ? 8 : 0) : -1, o = this.roads.get(k);
-      if (o && o.m === m) continue; if (o) { o.it.batch.remove(o.it); this.roads.delete(k); this.fillBase(i, j, 1, 0); } if (r) { this.roads.set(k, { m, it: this.B(this.skin('road_' + m) || `road_${sim.era}_${m}`).add(at(tileX(i), 0, tileX(j))) }); this.fillBase(i, j, 1, -1); } }
+    const sim = this.sim; for (let k = 0; k < N * N; k++) { const i = k % N, j = (k / N) | 0, r = sim.grid[k] === 'road', m = r ? (sim.isRoad(i, j - 1) ? 1 : 0) | (sim.isRoad(i + 1, j) ? 2 : 0) | (sim.isRoad(i, j + 1) ? 4 : 0) | (sim.isRoad(i - 1, j) ? 8 : 0) : -1, o = this.roads.get(k), old = r && sim.era === 'new' && sim.oldRoads.has(k), e = old ? 'old' : sim.era;
+      if (o && o.m === m && o.old === old) continue; if (o) { o.it.batch.remove(o.it); this.roads.delete(k); this.fillBase(i, j, 1, 0); } if (r) { this.roads.set(k, { m, old, it: this.B(this.skin('road_' + m, e) || `road_${e}_${m}`).add(at(tileX(i), 0, tileX(j))) }); this.fillBase(i, j, 1, -1); } }
     this.syncStuds();
   }
   addTree(k) { const n = ['tree_oak', 'tree_lime', 'tree_pine'][this.sim.trees.get(k)], r = ((k * 7919) % 100) / 100; this.dropTree(k); this.treeItems.set(k, this.B(this.skin(n) || n).add(at(tileX(k % N) + Math.round(r * 4 - 2), 0, tileX((k / N) | 0) + Math.round(((k * 104729) % 100) / 25 - 2), r * 6, .9 + r * .35), [1, 1, 1], r)); }
   dropTree(k) { const t = this.treeItems.get(k); if (t) { t.batch.remove(t); this.treeItems.delete(k); } }
 
   // ---- buildings ----
-  tpl(b) { const l = this.looks(b.role, b.level); return l[(b.look === 'b' ? 1 : 0) % l.length]; }
+  tpl(b) { const l = this.looks(b.role, b.level, this.sim.eraOf(b)); return l[(b.look === 'b' ? 1 : 0) % l.length]; }
   matrix(b) { return new THREE.Matrix4().compose(new THREE.Vector3(tileX(b.i) + (b.s - 1) * TILE / 2, 0, tileX(b.j) + (b.s - 1) * TILE / 2), new THREE.Quaternion().setFromAxisAngle(Y, b.rot * Math.PI / 2), ONE); }
   addBuilding(b, animate = true) {
     const name = this.tpl(b), info = this.info[name], m = this.matrix(b), o = { b, name, m, item: null }; this.shown.set(b.id, o);
@@ -186,8 +187,8 @@ export class World {
   /** Changes the shown city into another state of the same city, piece by piece. */
   morph(next, bricks) {
     const sim = this.sim, id = b => [b.role, b.i, b.j].join(), now = new Map([...sim.buildings.values()].map(b => [id(b), b])), want = new Map([...next.buildings.values()].map(b => [id(b), b]));
-    for (const [k, b] of now) { const n = want.get(k); if (n && n.level === b.level && n.look === b.look && n.rot === b.rot) continue; this.takeDown(b.id); if (!n) this.puff(this.matrix(b), b.s * 5, 16); sim.buildings.delete(b.id); for (const [x, y] of sim.tiles(b.i, b.j, b.s)) sim.grid[key(x, y)] = null; now.delete(k); }
-    if (next.plots.join() !== sim.plots.join()) { sim.setPlots(next.plots); this.syncLand(true); }
+    for (const [k, b] of now) { const n = want.get(k); if (n && n.level === b.level && n.look === b.look && n.rot === b.rot && !!n.old === !!b.old) continue; this.takeDown(b.id); if (!n) this.puff(this.matrix(b), b.s * 5, 16); sim.buildings.delete(b.id); for (const [x, y] of sim.tiles(b.i, b.j, b.s)) sim.grid[key(x, y)] = null; now.delete(k); }
+    sim.oldRoads = next.oldRoads; if (next.plots.join() !== sim.plots.join()) { sim.setPlots(next.plots); this.syncLand(true); }
     for (let k = 0; k < N * N; k++) { const r = next.grid[k] === 'road'; if (r !== (sim.grid[k] === 'road') && (r || sim.grid[k] === 'road')) sim.grid[k] = r ? 'road' : null; }
     const fresh = []; for (const [k, b] of want) if (!now.has(k)) { const q = { ...b, id: this.nextId = (this.nextId || 1e6) + 1 }; sim.buildings.set(q.id, q); for (const [x, y] of sim.tiles(q.i, q.j, q.s)) sim.grid[key(x, y)] = q.id; fresh.push(q); }
     sim.recount(); this.syncRoads(); for (const q of fresh) this.addBuilding(q, true);
@@ -201,14 +202,14 @@ export class World {
     const sim = this.sim, s = sim.doors(a), goal = new Set(sim.doors(b)); if (!s.length || !goal.size) return null; const from = new Map(), start = s[Math.floor(Math.random() * s.length)], q = [start]; from.set(start, -1);
     for (let n = 0; n < q.length; n++) { const c = q[n]; if (goal.has(c)) { const r = []; for (let k = c; k !== -1; k = from.get(k)) r.push(k); return r.reverse(); } const i = c % N, j = (c / N) | 0, o = Math.random() < .5 ? 1 : -1; for (const [x, z] of [[o, 0], [0, o], [-o, 0], [0, -o]]) if (sim.isRoad(i + x, j + z) && !from.has(key(i + x, j + z)) && !(car && this.life.closed.has(key(i + x, j + z)))) { from.set(key(i + x, j + z), c); q.push(key(i + x, j + z)); } } return null;
   }
-  spawnAgent(car, homes, others) {
-    const pickOne = l => l[Math.floor(Math.random() * l.length)], home = pickOne(homes), goal = pickOne(others); if (!home || !goal || home === goal) return; const back = Math.random() < .4, r = this.route(back ? goal : home, back ? home : goal, car); if (!r || r.length < 2 || (car && this.life.closed.has(r[0]))) return; const slow = car && Math.random() < .2 && this.life.ride(), o = slow ? 2.05 : car ? 1.3 : 2.92 + Math.random() * .16, pts = [], nation = NATIONS[this.sim.nat], side = car ? (nation?.left ? -1 : 1) : Math.random() < .5 ? 1 : -1;
+  spawnAgent(car, homes, others, trip = null) {
+    const pickOne = l => l[Math.floor(Math.random() * l.length)], home = pickOne(homes), goal = pickOne(others); if (!home || !goal || home === goal) return; const back = !trip && Math.random() < .4, r = this.route(back ? goal : home, back ? home : goal, car); if (!r || r.length < 2 || (car && this.life.closed.has(r[0]))) return; const slow = !trip && car && Math.random() < .2 && this.life.ride(), o = slow ? 2.05 : car ? 1.3 : 2.92 + Math.random() * .16, pts = [], nation = NATIONS[this.sim.nat], side = car ? (nation?.left ? -1 : 1) : Math.random() < .5 ? 1 : -1;
     const c = k => [tileX(k % N), tileX((k / N) | 0)]; for (let n = 0; n < r.length; n++) { const [x, z] = c(r[n]), a = n ? c(r[n - 1]) : null, b = n < r.length - 1 ? c(r[n + 1]) : null, din = a ? [(x - a[0]) / TILE, (z - a[1]) / TILE] : [(b[0] - x) / TILE, (b[1] - z) / TILE], out = b ? [(b[0] - x) / TILE, (b[1] - z) / TILE] : din, turn = din[0] !== out[0] || din[1] !== out[1]; let ox = -din[1] * o * side, oz = din[0] * o * side; if (turn) { ox += -out[1] * o * side; oz += out[0] * o * side; } pts.push([x + ox, z + oz]); }
-    const tint = pickOne(nation ? (car && this.sim.era === 'new' ? nation.tints : nation.cloth) : [[.55, .02, .02], [.02, .12, .4], [.75, .75, .72], [.03, .03, .04], [.6, .35, .02], [.04, .25, .1], [.35, .5, .6], [.5, .06, .25], [.7, .5, .04]]), plainName = car ? pickOne(ERAS[this.sim.era].cars) : ERAS[this.sim.era].person, name = slow || this.skin(car ? plainName : 'person') || plainName;
-    const g = { car, slow, home, goal, back, pts, n: 0, x: pts[0][0], z: pts[0][1], a: Math.atan2(pts[1][0] - pts[0][0], pts[1][1] - pts[0][1]), v: 0, max: slow ? 4 + Math.random() : car ? (this.sim.era === 'old' ? 4.2 : 9 + Math.random() * 3) : 1.5 + Math.random() * .8, it: null, y: 0, s: 0, phase: Math.random() * 6 }; g.it = this.B(name).add(at(g.x, 0, g.z), tint); this.agents.push(g);
+    const tint = pickOne(nation ? (car && this.sim.era === 'new' ? nation.tints : nation.cloth) : [[.55, .02, .02], [.02, .12, .4], [.75, .75, .72], [.03, .03, .04], [.6, .35, .02], [.04, .25, .1], [.35, .5, .6], [.5, .06, .25], [.7, .5, .04]]), plainName = car ? pickOne(ERAS[this.sim.era].cars) : ERAS[this.sim.era].person, name = trip?.name || slow || this.skin(car ? plainName : 'person') || plainName;
+    const g = { car, slow, trip, home, goal, back, pts, n: 0, x: pts[0][0], z: pts[0][1], a: Math.atan2(pts[1][0] - pts[0][0], pts[1][1] - pts[0][1]), v: 0, max: trip ? trip.max : slow ? 4 + Math.random() : car ? (this.sim.era === 'old' ? 4.2 : 9 + Math.random() * 3) : 1.5 + Math.random() * .8, it: null, y: 0, s: 0, phase: Math.random() * 6 }; g.it = this.B(name).add(at(g.x, 0, g.z), tint); this.agents.push(g);
   }
   traffic(dt, night) {
-    const sim = this.sim, all = [...sim.buildings.values()].filter(b => b.linked && !b.fire), homes = all.filter(b => b.role === 'home' && b.people >= 1), others = all.filter(b => b.role !== 'power'); const want = [Math.min(80, sim.pop * .4) * (1 - .7 * night), Math.min(sim.era === 'old' ? 16 : 40, sim.pop * .16) * (1 - .5 * night)], have = [0, 0]; for (const g of this.agents) have[+g.car]++;
+    const sim = this.sim, all = [...sim.buildings.values()].filter(b => b.linked && !b.fire), homes = all.filter(b => b.role === 'home' && b.people >= 1), others = all.filter(b => b.role !== 'power'); const want = [Math.min(80, sim.pop * .4) * (1 - .7 * night), Math.min(sim.era === 'old' ? 16 : 40, sim.pop * .16) * (1 - .5 * night)], have = [0, 0]; for (const g of this.agents) if (!g.trip) have[+g.car]++;
     for (const t of [0, 1]) if (have[t] < want[t] && homes.length && Math.random() < dt * 9) this.spawnAgent(!!t, homes, others);
     for (const g of [...this.agents]) {
       const p = g.pts[g.n + 1]; g.s = Math.min(1, g.s + dt * 2); let go = g.max; const fx = Math.sin(g.a), fz = Math.cos(g.a);
@@ -222,6 +223,13 @@ export class World {
     }
   }
 
+  /** Closed buildings: dust and sparks, and water around them in a flood. */
+  trouble(dt) {
+    const sim = this.sim, t = sim.trial; this.wet ??= new Batch(this.g, new THREE.BoxGeometry(1, 1, 1).setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(72).fill(1), 3)), new THREE.MeshPhysicalMaterial({ color: '#2f86b0', transparent: true, opacity: .62, roughness: .08, depthWrite: false }), { cap: 12, shadow: false });
+    const want = t?.kind === 'flood' ? t.ids.map(id => sim.buildings.get(id)).filter(Boolean) : []; for (const q of [...this.wets]) { const on = want.includes(q.b); q.h += ((on ? 1.5 : 0) - q.h) * Math.min(1, dt * 1.4); if (!on && q.h < .06) { this.wet.remove(q.it); this.wets.splice(this.wets.indexOf(q), 1); continue; } const s = q.b.s * TILE + 5; this.wet.set(q.it, M.compose(P.set(tileX(q.i) + (q.b.s - 1) * 4, q.h / 2, tileX(q.j) + (q.b.s - 1) * 4), Q.identity(), S.set(s, q.h + .02 * Math.sin(performance.now() / 300 + q.b.id), s))); }
+    for (const b of want) if (!this.wets.some(q => q.b === b)) this.wets.push({ b, i: b.i, j: b.j, h: .05, it: this.wet.add(at(0, -50, 0)) });
+    for (const b of sim.buildings.values()) if (b.hurt && Math.random() < dt * 3) { const o = this.shown.get(b.id); if (!o) continue; const r = b.s * 3, x = tileX(b.i) + (b.s - 1) * 4 + (Math.random() - .5) * 2 * r, z = tileX(b.j) + (b.s - 1) * 4 + (Math.random() - .5) * 2 * r, storm = t?.kind === 'storm'; this.bit(x, storm ? this.info[o.name].h : 1.5, z, storm ? 5 : 0, storm ? 3 : 1.6, 0, 1.4, 1.8, 1.8, storm ? [.35, .25, .15] : [.6, .56, .5], .4); }
+  }
   // ---- smoke, dust, fire ----
   particles() {
     const n = 1100, g = new THREE.BufferGeometry(); this.pp = new Float32Array(n * 3); this.pc = new Float32Array(n * 4); this.ps = new Float32Array(n); this.bits = []; this.maxBits = n; g.setAttribute('position', new THREE.BufferAttribute(this.pp, 3)); g.setAttribute('c', new THREE.BufferAttribute(this.pc, 4)); g.setAttribute('s', new THREE.BufferAttribute(this.ps, 1));
@@ -244,7 +252,7 @@ export class World {
     if (this.rising.length) { this.rising = this.rising.filter(r => { r.t += real; const f = Math.min(1, Math.max(0, r.t / 1.1)), e = 1 - Math.pow(1 - f, 3) + Math.sin(f * Math.PI) * .06; this.plates.set(r.it, at(r.x, -9 + 7.8 * (f >= 1 ? 1 : e), r.z)); if (r.t > 0 && Math.random() < real * 5) this.bit(r.x + (Math.random() - .5) * 8, -.8, r.z + (Math.random() - .5) * 8, 0, 4 + Math.random() * 3, 0, 1.2, 1.5, .8, [.85, .93, .97], .5); return f < 1; }); if (!this.rising.length) { this.syncStuds(); this.onClick?.(1); } }
     for (const s of this.spinners) { const o = s.o.b.linked ? 1 : .05; s.w = (s.w ?? 0) + (wind * (/wheel/.test(this.info[s.o.name].spin[3]) ? .12 : 1.1) * o - (s.w ?? 0)) * Math.min(1, real * .5); s.a += s.w * real; s.it.batch.set(s.it, M.makeRotationZ(-s.a).premultiply(s.m)); }
     if (dt > 0) this.animals.update(Math.min(dt, .1), { night, wind, storm: wind > 1.6 });
-    if (dt > 0) this.traffic(Math.min(dt, .1), night); this.life.update(Math.min(dt, .1), real, night); this.air(real, wind, cold);
+    if (dt > 0) this.traffic(Math.min(dt, .1), night); this.life.update(Math.min(dt, .1), real, night); this.trips.update(Math.min(dt, .1), real, wind); this.trouble(real); this.air(real, wind, cold);
   }
 }
 const E = new THREE.Euler(0, 0, 0, 'YXZ');

@@ -3,7 +3,7 @@ import { N, BASE, OFF, PLOT, PLOTS, PLOT_COST, ERAS, ROLES, WEATHER, ROAD_COST, 
 import { NAT, kind, a, firstNames } from './nations.js';
 
 const D4 = [[0, 1], [1, 0], [0, -1], [-1, 0]];            // south, east, north, west: matches rot 0..3
-export const key = (i, j) => j * N + i;
+export const key = (i, j) => j * N + i, GROW = 3000;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 /** 0 sea, 1 grass, 2 beach. Bought plots are added to the first island. */
@@ -28,6 +28,7 @@ export class Sim {
     this.buildings = new Map(); this.grid = new Array(N * N).fill(null); this.trees = new Map(); this.bricks = 0;
     this.requests = []; this.requestIn = .5; this.mods = []; this.peak = 0; this.flow = {}; this.rand = Math.random;
     this.rank = 0; this.count = { wishes: 0, trees: 0, people: 0, trades: 0, bricks: 0 }; this.deals = []; this.week = null; this.stars = 0; this.guide = -1; this.reserved = {};
+    this.oldRoads = new Set(); this.trials = false; this.trialIn = 2; this.trial = null; this.lines = {}; this.kept = 0;
     this.on = () => {};                                      // (event, data)
     this.free = false;                                       // sandbox: no costs
     this.effort();
@@ -35,7 +36,10 @@ export class Sim {
   }
   get e() { return ERAS[this.era]; }
   get W() { return WEATHER[this.weather]; }
-  v(b, k) { return val(b.role, k, this.era); }
+  /** A modern city can still have buildings from its old days. */
+  eraOf(b) { return b.old ? 'old' : this.era; }
+  v(b, k) { return val(b.role, k, this.eraOf(b)); }
+  works(b) { return b.linked && !b.fire && !b.hurt; }
 
   // ---- buying land ----
   setPlots(list) { this.plots = [...new Set(list)].filter(p => Number.isInteger(p) && p >= 0 && p < PLOTS * PLOTS); this.land = makeLand(this.plots); }
@@ -47,16 +51,16 @@ export class Sim {
   }
   openPlots() { const r = []; for (let p = 0; p < PLOTS * PLOTS; p++) if (this.plotSea(p)) r.push(p); return r; }
   plotCost(p) { return Math.max(50, Math.round(PLOT_COST[this.era === 'old' ? 0 : 1] * (1 + .2 * this.plots.length) * this.plotSea(p) / 160) * 10); }
-  buyPlot(p) { if (!this.plotSea(p)) return 'You can only buy sea next to your island'; const c = this.plotCost(p); if (!this.free && this.money < c) return 'Not enough coins'; if (!this.free) this.money -= c; this.setPlots([...this.plots, p]); return ''; }
+  buyPlot(p) { if (!this.plotSea(p)) return 'You can only buy sea next to your island'; if (this.track().some(([i, j]) => ((j / PLOT) | 0) * PLOTS + ((i / PLOT) | 0) === p)) return 'The railway runs here'; const c = this.plotCost(p); if (!this.free && this.money < c) return 'Not enough coins'; if (!this.free) this.money -= c; this.setPlots([...this.plots, p]); return ''; }
 
   // ---- map ----
   tiles(i, j, s) { const r = []; for (let b = 0; b < s; b++) for (let a = 0; a < s; a++) r.push([i + a, j + b]); return r; }
   isRoad(i, j) { return i >= 0 && j >= 0 && i < N && j < N && this.grid[key(i, j)] === 'road'; }
   freeTile(i, j) { return i >= 0 && j >= 0 && i < N && j < N && this.land[key(i, j)] > 0 && this.grid[key(i, j)] === null; }
-  sizeOf(role) { return role === 'road' || role === 'tree' ? 1 : val(role, 'size', this.era); }
+  sizeOf(role, era = this.era) { return role === 'road' || role === 'tree' ? 1 : val(role, 'size', era); }
   costOf(role) { return role === 'road' ? ROAD_COST : role === 'tree' ? TREE_COST : val(role, 'cost', this.era); }
   check(role, i, j) {
-    if (!this.tiles(i, j, this.sizeOf(role)).every(([a, b]) => this.freeTile(a, b))) return 'Something is in the way';
+    if (!this.tiles(i, j, this.sizeOf(role)).every(([a, b]) => this.freeTile(a, b))) return 'Something is in the way'; if (role === 'rail') { if ([...this.buildings.values()].some(b => b.role === 'rail')) return 'One railway station is enough'; if (this.railDir(i, j) < 0) return 'Put it on the shore, with open sea behind it'; }
     if (!this.free && this.money < this.costOf(role)) return 'Not enough coins';
     if (role !== 'road' && role !== 'tree' && !this.unlocked(role)) return `Opens ${this.lockText(role)}`;
     return '';
@@ -76,6 +80,35 @@ export class Sim {
   shipLoad(sign) { return this.deals.filter(d => d.ship && Math.sign(d.n) === sign).length; }
   /** My part in this week's challenge. */
   effort() { const w = weekNow(); if (this.week?.w !== w) this.week = { w, base: { ...this.count }, paid: false }; const k = challenge(w).key; return Math.max(0, this.count[k] - this.week.base[k]); }
+  /** Direction with nothing but sea from this spot to the edge of the map, or -1. */
+  railDir(i, j) { return D4.findIndex(([dx, dz]) => { for (let q = 0; q < 2; q++) { let x = dx ? (dx > 0 ? i + 2 : i - 1) : i + q, z = dz ? (dz > 0 ? j + 2 : j - 1) : j + q; for (; x >= 0 && z >= 0 && x < N && z < N; x += dx, z += dz) if (this.land[key(x, z)]) return false; } return true; }); }
+  /** Sea tiles under the railway. */
+  track() { const r = [], b = [...this.buildings.values()].find(b => b.role === 'rail'); if (!b) return r; const [dx, dz] = D4[(b.rot + 2) % 4]; for (let q = 0; q < 2; q++) for (let x = dx ? (dx > 0 ? b.i + 2 : b.i - 1) : b.i + q, z = dz ? (dz > 0 ? b.j + 2 : b.j - 1) : b.j + q; x >= 0 && z >= 0 && x < N && z < N; x += dx, z += dz) r.push([x, z]); return r; }
+
+  // ---- growing into a modern city ----
+  canGrow() { return this.era === 'old' && this.rank >= 2 && this.peak >= 150; }
+  grow() { if (!this.canGrow()) return 'Your town is not ready yet'; if (!this.free && this.money < GROW) return 'Not enough coins'; if (!this.free) this.money -= GROW; this.era = 'new'; for (const b of this.buildings.values()) b.old = true; this.oldRoads = new Set(this.grid.flatMap((g, k) => g === 'road' ? [k] : [])); this.recount(); this.mood(6, 2); return ''; }
+  modernCost(b) { return b.role === 'home' ? 70 + 70 * b.level : Math.max(60, Math.round((val(b.role, 'cost', 'new') - val(b.role, 'cost', 'old')) * .06) * 10); }
+  /** Room for the modern version, which can be bigger. */
+  modernSpot(b) { const s = this.sizeOf(b.role); if (s === b.s) return [b.i, b.j]; let best = null; for (const [a, c] of [[0, 0], [-1, 0], [0, -1], [-1, -1]]) { const i = b.i + a, j = b.j + c; if (this.tiles(i, j, s).every(([x, y]) => (x >= 0 && y >= 0 && x < N && y < N && this.grid[key(x, y)] === b.id) || this.freeTile(x, y))) if (!best || this.faceRoad(i, j, s) >= 0) best = [i, j]; } return best; }
+  modernise(b) {
+    if (!b.old || this.era !== 'new') return 'This is modern already'; const at = this.modernSpot(b); if (!at) return 'The modern version needs more room'; const c = this.modernCost(b); if (!this.free && this.money < c) return 'Not enough coins'; if (!this.free) this.money -= c;
+    for (const [a, q] of this.tiles(b.i, b.j, b.s)) this.grid[key(a, q)] = null; const s = this.sizeOf(b.role), moved = s !== b.s; b.i = at[0]; b.j = at[1]; b.s = s; delete b.old; delete b.keep; for (const [a, q] of this.tiles(b.i, b.j, s)) { if (this.trees.delete(key(a, q))) this.on('tree', { k: key(a, q), gone: true }); this.grid[key(a, q)] = b.id; } if (moved) b.rot = Math.max(0, this.faceRoad(b.i, b.j, s)); this.recount(); return '';
+  }
+  /** Old things in a district of 4 x 4 tiles. Buildings under protection do not count. */
+  district(p) { const inside = (i, j) => ((j / PLOT) | 0) * PLOTS + ((i / PLOT) | 0) === p, list = [...this.buildings.values()].filter(b => b.old && !b.keep && inside(b.i, b.j)), roads = [...this.oldRoads].filter(k => inside(k % N, (k / N) | 0)); return { list, roads, cost: list.reduce((s, b) => s + this.modernCost(b), 0) + roads.length * 5 }; }
+  moderniseDistrict(p) { const d = this.district(p); if (!d.list.length && !d.roads.length) return { err: 'Nothing old is left in this district' }; if (!this.free && this.money < d.cost) return { err: 'Not enough coins' }; for (const k of d.roads) this.oldRoads.delete(k); if (!this.free) this.money -= d.roads.length * 5; return { done: d.list.filter(b => !this.modernise(b)), left: d.list.filter(b => b.old).length }; }
+
+  // ---- disasters: off unless the player wants them, and nothing is lost for good ----
+  strike(kind) {
+    if (this.trial) return null; const all = [...this.buildings.values()].filter(b => b.linked && !b.fire && !b.hurt && b.role !== 'park' && b.role !== 'stop'); if (all.length < 4) return null; kind ??= ['quake', 'flood', 'storm'][Math.floor(this.rand() * 3)];
+    const wet = b => { for (let j = b.j - 3; j < b.j + b.s + 3; j++) for (let i = b.i - 3; i < b.i + b.s + 3; i++) if (!this.land[key(Math.max(0, Math.min(N - 1, i)), Math.max(0, Math.min(N - 1, j)))]) return true; return false; }; let pool = kind === 'flood' ? all.filter(wet) : all; if (pool.length < 3) { pool = all; if (kind === 'flood') kind = 'storm'; }
+    if (kind === 'flood') { const c = pool[Math.floor(this.rand() * pool.length)]; pool.sort((a, b) => this.dist(a, c) - this.dist(b, c)); } else pool.sort(() => this.rand() - .5); const n = Math.min(pool.length, 3 + Math.floor(Math.min(5, this.pop / 90))), hit = pool.slice(0, n); for (const b of hit) b.hurt = 9; if (kind === 'storm') { this.weather = 'storm'; this.weatherLeft = .7; }
+    this.trial = { kind, left: .75, ids: hit.map(b => b.id), saved: 0, n }; this.on('trial', this.trial); return this.trial;
+  }
+  /** The player helps one building. */
+  rescue(b) { const t = this.trial; if (!t || !t.ids.includes(b.id)) return false; t.ids.splice(t.ids.indexOf(b.id), 1); t.saved++; delete b.hurt; if (!t.ids.length) this.endTrial(); return true; }
+  endTrial() { const t = this.trial; this.trial = null; this.trialIn = 3 + this.rand() * 3; let lost = 0, helped = 0; for (const id of t.ids) { const b = this.buildings.get(id); if (!b) continue; if (this.covered(b, 'safety') && this.rand() < .5) { delete b.hurt; helped++; } else { b.hurt = 1.2; lost++; } } const coins = t.saved * 45 + (lost ? 0 : 120); if (!this.free) this.money += coins; this.mood(lost ? -3 : 5, 1.5); this.on('trialend', { ...t, lost, helped, coins }); }
   faceRoad(i, j, s) {
     for (let r = 0; r < 4; r++) for (let k = 0; k < s; k++) {
       const [dx, dz] = D4[r], a = dx ? (dx > 0 ? i + s : i - 1) : i + k, b = dz ? (dz > 0 ? j + s : j - 1) : j + k;
@@ -89,14 +122,14 @@ export class Sim {
     for (const [a, b] of this.tiles(i, j, this.sizeOf(role))) if (this.trees.delete(key(a, b))) this.on('tree', { k: key(a, b), gone: true });
     if (role === 'road') { this.grid[key(i, j)] = 'road'; this.recount(); return { road: true }; }
     if (role === 'tree') { this.trees.set(key(i, j), Math.floor(this.rand() * 3)); if (!this.free) this.count.trees++; this.on('tree', { k: key(i, j) }); return { tree: true }; }
-    const s = this.sizeOf(role), f = this.faceRoad(i, j, s);
+    const s = this.sizeOf(role), f = this.faceRoad(i, j, s); if (role === 'rail') rot = (this.railDir(i, j) + 2) % 4;
     const b = { id: this.next++, role, i, j, s, rot: rot ?? Math.max(0, f), level: 1, look: look ?? (this.rand() < .5 ? 'a' : 'b'), people: 0, happy: 60, ripe: 0, fire: 0, name: ((l, r) => l[Math.floor(r * l.length)])(firstNames(this.nat), this.rand()) };
     this.buildings.set(b.id, b); for (const [a, c] of this.tiles(i, j, s)) this.grid[key(a, c)] = b.id;
     this.recount(); return { b };
   }
   remove(i, j) {
     const g = this.grid[key(i, j)];
-    if (g === 'road') { this.grid[key(i, j)] = null; this.recount(); return { road: true }; }
+    if (g === 'road') { this.grid[key(i, j)] = null; this.oldRoads.delete(key(i, j)); this.recount(); return { road: true }; }
     if (typeof g === 'number') { const b = this.buildings.get(g); this.drop(b); return { b }; }
     if (this.trees.has(key(i, j))) { this.trees.delete(key(i, j)); this.on('tree', { k: key(i, j), gone: true }); return { tree: true }; }
     return {};
@@ -115,7 +148,7 @@ export class Sim {
     for (const b of this.buildings.values()) { b.nets = this.doors(b).map(k => comp[k]); for (const c of new Set(b.nets)) touching[c]++; }
     touching.forEach((c, k) => { if (c > most) { most = c; best = k; } });
     for (const b of this.buildings.values()) b.linked = best >= 0 && b.nets.includes(best);
-    this.comp = comp; this.main = best;
+    this.comp = comp; this.main = best; this.network();
   }
   /** Road tiles next to a building. */
   doors(b) {
@@ -124,9 +157,12 @@ export class Sim {
     return r;
   }
   dist(a, b) { return Math.hypot(a.i + a.s / 2 - b.i - b.s / 2, a.j + a.s / 2 - b.j - b.s / 2); }
+  /** Which services stand next to a stop. One stop alone leads nowhere. */
+  network() { const stops = this.stops = [...this.buildings.values()].filter(b => b.role === 'stop' && this.works(b)); this.lines = {}; if (stops.length < 2) return; for (const b of this.buildings.values()) { if (!this.works(b)) continue; const k = this.v(b, 'fun') ? 'fun' : ['health', 'safety', 'school'].includes(b.role) ? b.role : ''; if (k && !this.lines[k] && stops.some(s => this.dist(s, b) <= this.v(s, 'radius') + .5)) this.lines[k] = true; } }
   covered(home, kind) {
+    if (this.lines[kind] && this.stops.some(s => this.dist(home, s) <= this.v(s, 'radius') + .5)) return true;
     for (const b of this.buildings.values()) {
-      if (!b.linked) continue;
+      if (!b.linked || b.hurt) continue;
       const hit = kind === 'fun' ? this.v(b, 'fun') : b.role === kind;
       if (hit && this.dist(home, b) <= this.v(b, 'radius')) return true;
     }
@@ -137,19 +173,22 @@ export class Sim {
   step(dt) {                                                 // dt in days
     if (dt <= 0) return; this.effort();
     const day = Math.floor(this.t); this.t += dt; if (Math.floor(this.t) !== day && this.pop >= 20) { if (this.feastDay()) { this.mood(7, 1); this.on('feast', true); } else if (this.feastDay(day)) { const coins = Math.min(500, 40 + this.pop * 2); if (!this.free) this.money += coins; this.on('feast', coins); } } const W = this.W, era = this.e;
+    this.network(); for (const b of this.buildings.values()) if (b.hurt && !this.trial?.ids.includes(b.id) && (b.hurt -= dt) <= 0) { delete b.hurt; this.on('mended', b); }
+    if (this.trial) { if ((this.trial.left -= dt) <= 0) this.endTrial(); } else if (this.trials && this.pop >= 60 && !this.feastDay() && (this.trialIn -= dt) <= 0) this.strike();
     if (this.auto) { this.weatherLeft -= dt; if (this.weatherLeft <= 0) this.changeWeather(); }
     const sum = { water: 0, food: 0, energy: 0, jobs: 0, sales: 0, goods: 0, upkeep: 0, dirtBy: [] };
-    const homes = [], pop = this.pop, workers = pop * .55;
-    for (const b of this.buildings.values()) { sum.upkeep += this.v(b, 'upkeep'); if (b.role === 'home') homes.push(b); else if (b.linked && !b.fire) sum.jobs += this.v(b, 'jobs'); if (this.v(b, 'dirt')) sum.dirtBy.push(b); }
+    const homes = [], pop = this.pop, workers = pop * .55; let oldPop = 0, kept = 0;
+    for (const b of this.buildings.values()) { sum.upkeep += this.v(b, 'upkeep'); if (b.old) { if (b.role === 'home') oldPop += b.people; if (b.keep && b.linked) kept++; } if (b.role === 'home') homes.push(b); else if (this.works(b)) sum.jobs += this.v(b, 'jobs'); if (this.v(b, 'dirt')) sum.dirtBy.push(b); }
     const staff = sum.jobs ? clamp(workers / sum.jobs, 0, 1) : 1, work = workers ? clamp(sum.jobs / workers, 0, 1) : 1;
     const essential = Math.max(.6, staff);                   // people run wells and farms first
     for (const b of this.buildings.values()) {
-      if (!b.linked || b.fire) continue; const wind = ROLES[b.role].wind ? W.wind : 1;
+      if (!this.works(b)) continue; const wind = ROLES[b.role].wind ? W.wind : 1;
       sum.water += this.v(b, 'water') * W.well * essential; sum.food += this.v(b, 'food') * essential * (b.role === 'farm' ? W.farm : wind);
       sum.energy += this.v(b, 'energy') * essential * wind; sum.sales += this.v(b, 'sales') * staff; sum.goods += this.v(b, 'goods') * staff;
     }
+    this.kept = kept; sum.goods += Math.min(14, kept) * 16;   // visitors come for the historic centre
     for (const d of this.deals) sum[d.good] = Math.max(0, sum[d.good] + d.n); this.deals = this.deals.filter(d => (d.left -= dt) > 0 || (this.on('dealend', d), false));
-    const need = { water: pop * W.water, food: pop, energy: pop * era.energyUse * W.energy };
+    const need = { water: pop * W.water, food: pop, energy: (pop - Math.min(pop, oldPop) * (this.era === 'new' ? .4 : 0)) * era.energyUse * W.energy };
     const cap = { water: 60 + sum.water * .8, food: 80 + sum.food * 1.5 }, ok = {};
     for (const r of ['water', 'food']) {
       this[r] = clamp(this[r] + (sum[r] - need[r]) * dt, 0, cap[r]);
@@ -160,7 +199,7 @@ export class Sim {
 
     // homes
     this.mods = this.mods.filter(m => (m.left -= dt) > 0);
-    const extra = this.mods.reduce((s, m) => s + m.v, 0) + W.mood + Math.min(8, this.bricks / 8) + Math.min(3, this.wild / 5) + (this.tax <= 10 ? (10 - this.tax) * 1.2 : (10 - this.tax) * 2.4);
+    const extra = this.mods.reduce((s, m) => s + m.v, 0) + W.mood + Math.min(8, this.bricks / 8) + Math.min(3, this.wild / 5) + Math.min(6, kept * .5) + (this.tax <= 10 ? (10 - this.tax) * 1.2 : (10 - this.tax) * 2.4);
     let total = 0, joy = 0, weight = 0; const vis = this.miss = { health: 0, safety: 0, school: 0, fun: 0 };
     for (const h of homes) {
       const c = h.cover = { health: this.covered(h, 'health'), safety: this.covered(h, 'safety'), school: this.covered(h, 'school'), fun: this.covered(h, 'fun') };
@@ -171,8 +210,8 @@ export class Sim {
       let dirt = 0; for (const b of sum.dirtBy) { const d = this.dist(h, b); if (d < 5) dirt += this.v(b, 'dirt') * (1 - d / 5); }
       h.dirt = dirt; m = clamp(m + extra - dirt * 2.2, 0, 100);
       h.happy += (m - h.happy) * Math.min(1, dt * 3);
-      const max = era.capacity[h.level - 1]; h.max = max;
-      if (h.linked && !h.fire && h.happy > 50) h.people = Math.min(max, h.people + (h.happy - 44) / 42 * (2 + max * .75) * dt);
+      const max = ERAS[this.eraOf(h)].capacity[h.level - 1]; h.max = max;
+      if (this.works(h) && h.happy > 50) h.people = Math.min(max, h.people + (h.happy - 44) / 42 * (2 + max * .75) * dt);
       else if (h.happy < 38 || !h.linked) h.people = Math.max(0, h.people - (1.2 + max * .35) * dt);
       const ready = h.linked && h.people > max * .95 && h.happy > 70 && (h.level === 1 ? this.peak >= 25 && (c.fun || c.health) : h.level === 2 ? this.peak >= 100 && c.school && c.safety && c.health : false);
       h.ripe = ready ? h.ripe + dt : Math.max(0, h.ripe - dt);
@@ -197,7 +236,7 @@ export class Sim {
   }
   fires(dt) {
     for (const b of [...this.buildings.values()]) {
-      if (b.role === 'park' || b.role === 'water') continue;
+      if (b.role === 'park' || b.role === 'water' || b.hurt) continue;
       const guard = this.covered(b, 'safety');
       if (!b.fire) {
         const p = (this.peak > 35 ? .0042 : 0) * (this.weather === 'heat' ? 3 : this.weather === 'storm' ? 2 : this.W.rain || this.W.snow ? .3 : 1) * (guard ? .5 : 1);
@@ -264,16 +303,16 @@ export class Sim {
   /** The worst problem of a home, used for bubbles and thoughts. */
   problem(h) {
     const o = this.flow.ok; if (!o) return null;
-    if (h.fire) return 'fire'; if (!h.linked) return 'road';
+    if (h.fire) return 'fire'; if (h.hurt) return 'hurt'; if (!h.linked) return 'road';
     if (o.water < .97) return 'water'; if (o.food < .97) return 'food'; if (o.energy < .95) return 'energy';
     if (o.jobs < .7) return 'jobs'; if (h.dirt > 2) return 'dirt'; return null;
   }
 
-  save() { const o = {}; for (const k of ['era', 'nat', 'name', 't', 'money', 'tax', 'weather', 'auto', 'weatherLeft', 'food', 'water', 'pop', 'happy', 'next', 'requests', 'requestIn', 'mods', 'peak', 'free', 'plots', 'rank', 'count', 'deals', 'week', 'stars', 'guide']) o[k] = this[k]; o.n = N; o.roads = this.grid.flatMap((g, k) => g === 'road' ? [k] : []); o.trees = [...this.trees]; o.b = [...this.buildings.values()].map(({ cover, nets, linked, dirt, max, ...b }) => b); return o; }
+  save() { const o = {}; for (const k of ['era', 'nat', 'name', 't', 'money', 'tax', 'weather', 'auto', 'weatherLeft', 'food', 'water', 'pop', 'happy', 'next', 'requests', 'requestIn', 'mods', 'peak', 'free', 'plots', 'rank', 'count', 'deals', 'week', 'stars', 'guide', 'trials', 'trialIn']) o[k] = this[k]; o.oldRoads = [...this.oldRoads]; o.n = N; o.roads = this.grid.flatMap((g, k) => g === 'road' ? [k] : []); o.trees = [...this.trees]; o.b = [...this.buildings.values()].map(({ cover, nets, linked, dirt, max, ...b }) => b); return o; }
   /** Saves from before the sea grew used a 22 x 22 map. */
   static move(o) { const m = k => key(k % BASE + OFF, ((k / BASE) | 0) + OFF); return { ...o, n: N, plots: [], roads: o.roads.map(m), trees: o.trees.map(([k, t]) => [m(k), t]), b: o.b.map(b => ({ ...b, i: b.i + OFF, j: b.j + OFF })) }; }
   static load(o) {
-    if (o.n !== N) o = Sim.move(o); const s = new Sim(o.era, o.name); if (!NAT.includes(o.nat)) o.nat = ''; for (const k in o) if (!['roads', 'trees', 'b', 'n', 'plots'].includes(k)) s[k] = o[k]; s.setPlots(o.plots || []); if (!o.count) s.guide = -1;
+    if (o.n !== N) o = Sim.move(o); const s = new Sim(o.era, o.name); if (!NAT.includes(o.nat)) o.nat = ''; for (const k in o) if (!['roads', 'trees', 'b', 'n', 'plots', 'oldRoads'].includes(k)) s[k] = o[k]; s.oldRoads = new Set((o.oldRoads || []).filter(k => o.roads.includes(k))); for (const b of o.b) if (b.hurt > 2) b.hurt = .3; s.setPlots(o.plots || []); if (!o.count) s.guide = -1;
     for (const k of o.roads) s.grid[k] = 'road'; s.trees = new Map(o.trees);
     for (const b of o.b) { s.buildings.set(b.id, b); for (const [a, c] of s.tiles(b.i, b.j, b.s)) s.grid[key(a, c)] = b.id; }
     s.recount(); return s;

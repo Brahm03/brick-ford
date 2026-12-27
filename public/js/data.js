@@ -26,6 +26,8 @@ export const ROLES = {
   tavern: { cat: 'work', size: [1, 1], cost: [380, 520], upkeep: [8, 16], jobs: [7, 12], sales: [90, 170], fun: 1, radius: 5, rank: 1, name: ['Tavern', 'Café'], text: 'People meet here. Good income, and homes nearby are happier.' },
   arena:  { cat: 'service', size: [2, 2], cost: [1400, 3200], upkeep: [26, 80], jobs: [10, 34], sales: [110, 260], fun: 1, radius: 10, rank: 2, name: ['Jousting field', 'Stadium'], text: 'Draws a crowd from far away.' },
   wonder: { cat: 'service', size: [2, 2], cost: [6000, 12000], upkeep: [60, 180], jobs: [20, 90], sales: [300, 700], fun: 1, radius: 16, rank: 3, name: ['Castle', 'Rocket pad'], text: 'Visitors come from every shore to see it.' },
+  stop:   { cat: 'service', size: [1, 1], cost: [450, 1300], upkeep: [10, 32], jobs: [2, 5], radius: 4, unlock: 80, name: ['Coach post', ['Tram stop', 'Metro station']], text: 'Build two or more. Homes near one stop reach everything that is near another stop.' },
+  rail:   { cat: 'service', size: [2, 2], cost: [3500, 6500], upkeep: [45, 130], jobs: [10, 28], sales: [180, 420], rank: 2, name: ['Railway station', 'Railway station'], text: 'Stands on the shore. Trains bring visitors over the sea, and they spend money.' },
 };
 export const ROAD_COST = 10, TREE_COST = 8;
 export const val = (role, key, era) => { const v = ROLES[role][key]; return Array.isArray(v) ? v[era === 'old' ? 0 : 1] : v ?? 0; };

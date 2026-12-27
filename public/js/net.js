@@ -2,7 +2,7 @@
 //  1. live, through the room, for everyone who has the game open;
 //  2. saved in the database, for people who may write there;
 //  3. a text code that works for anyone.
-import { N, ROLES, WEATHER, PARTS, PAINTS, TILE } from './data.js';
+import { N, ERAS, ROLES, WEATHER, PARTS, PAINTS, TILE } from './data.js';
 import { Sim, key } from './sim.js';
 import { NAT } from './nations.js';
 
@@ -13,8 +13,8 @@ const pipe = async (bytes, s) => new Uint8Array(await new Response(new Blob([byt
 export async function encode(sim, bricks, { loose = true, trees = true } = {}) {
   const o = [], b = v => o.push(v & 255), w = v => { b(v); b(v >> 8); }; b(1); b((sim.era === 'old' ? 0 : 1) | Math.max(0, NAT.indexOf(sim.nat)) << 1); b(WK.indexOf(sim.weather)); b(Math.floor(sim.t % 1 * 256)); b(Math.round(sim.happy)); w(Math.min(65535, Math.floor(sim.t))); w(Math.min(65535, sim.pop));
   const nm = new TextEncoder().encode(sim.name).slice(0, 72); b(nm.length); nm.forEach(b); b(sim.plots.length); sim.plots.forEach(b);
-  const roads = []; sim.grid.forEach((g, k) => { if (g === 'road') roads.push(k); }); w(roads.length); roads.forEach(w);
-  const bs = [...sim.buildings.values()]; w(bs.length); for (const q of bs) { w(key(q.i, q.j) | (q.look === 'b' ? 2048 : 0)); b(RK.indexOf(q.role) | q.rot << 4 | (q.level - 1) << 6); }
+  const roads = []; sim.grid.forEach((g, k) => { if (g === 'road') roads.push(k); }); w(roads.length); roads.forEach(k => w(k | (sim.oldRoads.has(k) ? 2048 : 0)));
+  const bs = [...sim.buildings.values()]; w(bs.length); for (const q of bs) { w(key(q.i, q.j) | (q.look === 'b' ? 2048 : 0) | (q.old ? 4096 : 0) | (q.keep ? 8192 : 0)); const r = RK.indexOf(q.role); b(Math.min(15, r) | q.rot << 4 | (r >= 15 ? r - 15 : q.level - 1) << 6); /* 15: the role is in the level bits */ }
   const ts = trees ? [...sim.trees] : []; w(ts.length); for (const [k, t] of ts) w(k | t << 11); const ls = loose ? bricks.slice(0, 1500) : []; w(ls.length); for (const q of ls) { w(q.x | (q.rot & 3) << 9 | (q.part & 15) << 11); w(q.z | PAINTS.indexOf(q.paint) << 9); w(Math.round(q.y * 50)); }
   const z = await pipe(new Uint8Array(o), new CompressionStream('deflate-raw')); let s = ''; for (const c of z) s += String.fromCharCode(c); return 'BF1.' + btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
@@ -25,8 +25,8 @@ export async function decode(text) {
   const d = new Uint8Array(await new Blob(parts).arrayBuffer()); let p = 0; const b = () => { if (p >= d.length) throw new Error('City code is cut off'); return d[p++]; }, w = () => b() | b() << 8;
   if (b() !== 1) throw new Error('Unknown city version'); const land = b(), era = land & 1 ? 'new' : 'old', nat = NAT[land >> 1] || '', weather = WK[b()] || 'sun', hour = b() / 256, happy = clamp(b(), 0, 100), day = w(), pop = w(), name = new TextDecoder().decode(d.slice(p + 1, p + 1 + d[p])).replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069]/g, '').slice(0, 24) || 'Unnamed'; p += 1 + d[p];
   const s = new Sim(era, name); s.nat = nat; s.setPlots(Array.from({ length: b() }, b)); s.t = day + hour; s.weather = weather; s.auto = false; s.pop = s.peak = pop; s.happy = happy;
-  const ok = k => k < N * N && s.land[k] > 0 && s.grid[k] === null; for (let n = w(); n > 0; n--) { const k = w(); if (ok(k)) s.grid[k] = 'road'; }
-  for (let n = w(); n > 0; n--) { const a = w(), c = b(), role = RK[c & 15], k = a & 2047, i = k % N, j = (k / N) | 0; if (!role) continue; const size2 = s.sizeOf(role); if (i + size2 > N || j + size2 > N || !s.tiles(i, j, size2).every(([x, y]) => ok(key(x, y)))) continue; const q = { id: s.next++, role, i, j, s: size2, rot: c >> 4 & 3, level: role === 'home' ? Math.min(3, (c >> 6) + 1) : 1, look: a & 2048 ? 'b' : 'a', people: 0, happy, ripe: 0, fire: 0, name: 'Someone' }; if (role === 'home') q.people = s.e.capacity[q.level - 1] * .8; s.buildings.set(q.id, q); for (const [x, y] of s.tiles(i, j, size2)) s.grid[key(x, y)] = q.id; }
+  const ok = k => k < N * N && s.land[k] > 0 && s.grid[k] === null; for (let n = w(); n > 0; n--) { const a = w(), k = a & 2047; if (ok(k)) { s.grid[k] = 'road'; if (a & 2048 && era === 'new') s.oldRoads.add(k); } }
+  for (let n = w(); n > 0; n--) { const a = w(), c = b(), role = RK[(c & 15) === 15 ? 15 + (c >> 6) : c & 15], old = era === 'new' && !!(a & 4096), k = a & 2047, i = k % N, j = (k / N) | 0; if (!role) continue; const size2 = s.sizeOf(role, old ? 'old' : era); if (i + size2 > N || j + size2 > N || !s.tiles(i, j, size2).every(([x, y]) => ok(key(x, y)))) continue; const q = { id: s.next++, role, i, j, s: size2, rot: c >> 4 & 3, level: role === 'home' ? Math.min(3, (c >> 6) + 1) : 1, look: a & 2048 ? 'b' : 'a', people: 0, happy, ripe: 0, fire: 0, name: 'Someone', ...(old ? { old, keep: !!(a & 8192) } : {}) }; if (role === 'home') q.people = ERAS[s.eraOf(q)].capacity[q.level - 1] * .8; s.buildings.set(q.id, q); for (const [x, y] of s.tiles(i, j, size2)) s.grid[key(x, y)] = q.id; }
   for (let n = w(); n > 0; n--) { const a = w(), k = a & 2047; if (ok(k)) s.trees.set(k, Math.min(2, a >> 11 & 3)); }
   const bricks = [], W = N * TILE; for (let n = Math.min(1500, w()); n > 0; n--) { const a = w(), c = w(), y = w() / 50, part = a >> 11 & 15, rot = a >> 9 & 3, x = a & 511, z2 = c & 511, paint = PAINTS[c >> 9 & 31], q = PARTS[part]; if (!q || !paint || y > 200) continue; const bw = rot % 2 ? q[3] : q[1], bd = rot % 2 ? q[1] : q[3]; if (x + bw > W || z2 + bd > W) continue; bricks.push({ shape: q[0], w: bw, h: q[2], d: bd, x, z: z2, y: +y.toFixed(3), rot, part, paint }); }
   s.recount(); return { sim: s, bricks };
