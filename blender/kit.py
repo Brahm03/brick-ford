@@ -5,7 +5,8 @@ COL={ # sRGB
 'white':'f2f1ec','lgray':'a3a9ad','dgray':'63696e','black':'23262a','tan':'dcc598','dtan':'978762','brown':'5e3420','dbrown':'3a2115',
 'red':'b3130f','dred':'74121a','orange':'d9741a','dorange':'9c4a17','yellow':'f2bd1d','cream':'f0e2b6','green':'287f46','dgreen':'1d4a34',
 'lime':'92b81f','olive':'7d7a4e','sgreen':'7c9a86','blue':'1257a8','dblue':'1c3454','azure':'2e8fc0','sblue':'6b8197','sky':'8fbfdd',
-'nougat':'c98a63','glass':'9cc7dc','water':'3f9fd0','lamp':'ffe2a0','steel':'b9bfc6','straw':'cba54a','pink':'d98fae','paint':'ffffff'}
+'nougat':'c98a63','glass':'9cc7dc','water':'3f9fd0','lamp':'ffe2a0','steel':'b9bfc6','straw':'cba54a','pink':'d98fae','paint':'ffffff',
+'turq':'1b9aa0','sand':'d3b183','mud':'b48a5e','lbrick':'b2603a','stone':'c8bea6','lblue':'a9cfe0'}
 CI={k:i for i,k in enumerate(COL)}
 BOX,TILE,SLOPE,CYL,CONE,BALL=range(6)
 PLA,WIN,WAT,MET,PAINT,LAMP=range(6)

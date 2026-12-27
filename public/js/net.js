@@ -4,13 +4,14 @@
 //  3. a text code that works for anyone.
 import { N, ROLES, WEATHER, PARTS, PAINTS, TILE } from './data.js';
 import { Sim, key } from './sim.js';
+import { NAT } from './nations.js';
 
 const RK = Object.keys(ROLES), WK = Object.keys(WEATHER), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const pipe = async (bytes, s) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(s)).arrayBuffer());
 
 /** City to text. Only what a visitor sees: no coins, no requests. */
 export async function encode(sim, bricks, { loose = true, trees = true } = {}) {
-  const o = [], b = v => o.push(v & 255), w = v => { b(v); b(v >> 8); }; b(1); b(sim.era === 'old' ? 0 : 1); b(WK.indexOf(sim.weather)); b(Math.floor(sim.t % 1 * 256)); b(Math.round(sim.happy)); w(Math.min(65535, Math.floor(sim.t))); w(Math.min(65535, sim.pop));
+  const o = [], b = v => o.push(v & 255), w = v => { b(v); b(v >> 8); }; b(1); b((sim.era === 'old' ? 0 : 1) | Math.max(0, NAT.indexOf(sim.nat)) << 1); b(WK.indexOf(sim.weather)); b(Math.floor(sim.t % 1 * 256)); b(Math.round(sim.happy)); w(Math.min(65535, Math.floor(sim.t))); w(Math.min(65535, sim.pop));
   const nm = new TextEncoder().encode(sim.name).slice(0, 72); b(nm.length); nm.forEach(b); b(sim.plots.length); sim.plots.forEach(b);
   const roads = []; sim.grid.forEach((g, k) => { if (g === 'road') roads.push(k); }); w(roads.length); roads.forEach(w);
   const bs = [...sim.buildings.values()]; w(bs.length); for (const q of bs) { w(key(q.i, q.j) | (q.look === 'b' ? 2048 : 0)); b(RK.indexOf(q.role) | q.rot << 4 | (q.level - 1) << 6); }
@@ -22,8 +23,8 @@ export async function decode(text) {
   text = String(text).trim(); if (!/^BF1\.[\w-]{8,60000}$/.test(text)) throw new Error('This is not a city code'); const raw = atob(text.slice(4).replace(/-/g, '+').replace(/_/g, '/')), z = Uint8Array.from(raw, c => c.charCodeAt(0));
   const rd = new Blob([z]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader(), parts = []; let size = 0; for (;;) { const { done, value } = await rd.read(); if (done) break; size += value.length; if (size > 90000) throw new Error('City is too large'); parts.push(value); }
   const d = new Uint8Array(await new Blob(parts).arrayBuffer()); let p = 0; const b = () => { if (p >= d.length) throw new Error('City code is cut off'); return d[p++]; }, w = () => b() | b() << 8;
-  if (b() !== 1) throw new Error('Unknown city version'); const era = b() ? 'new' : 'old', weather = WK[b()] || 'sun', hour = b() / 256, happy = clamp(b(), 0, 100), day = w(), pop = w(), name = new TextDecoder().decode(d.slice(p + 1, p + 1 + d[p])).replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069]/g, '').slice(0, 24) || 'Unnamed'; p += 1 + d[p];
-  const s = new Sim(era, name); s.setPlots(Array.from({ length: b() }, b)); s.t = day + hour; s.weather = weather; s.auto = false; s.pop = s.peak = pop; s.happy = happy;
+  if (b() !== 1) throw new Error('Unknown city version'); const land = b(), era = land & 1 ? 'new' : 'old', nat = NAT[land >> 1] || '', weather = WK[b()] || 'sun', hour = b() / 256, happy = clamp(b(), 0, 100), day = w(), pop = w(), name = new TextDecoder().decode(d.slice(p + 1, p + 1 + d[p])).replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069]/g, '').slice(0, 24) || 'Unnamed'; p += 1 + d[p];
+  const s = new Sim(era, name); s.nat = nat; s.setPlots(Array.from({ length: b() }, b)); s.t = day + hour; s.weather = weather; s.auto = false; s.pop = s.peak = pop; s.happy = happy;
   const ok = k => k < N * N && s.land[k] > 0 && s.grid[k] === null; for (let n = w(); n > 0; n--) { const k = w(); if (ok(k)) s.grid[k] = 'road'; }
   for (let n = w(); n > 0; n--) { const a = w(), c = b(), role = RK[c & 15], k = a & 2047, i = k % N, j = (k / N) | 0; if (!role) continue; const size2 = s.sizeOf(role); if (i + size2 > N || j + size2 > N || !s.tiles(i, j, size2).every(([x, y]) => ok(key(x, y)))) continue; const q = { id: s.next++, role, i, j, s: size2, rot: c >> 4 & 3, level: role === 'home' ? Math.min(3, (c >> 6) + 1) : 1, look: a & 2048 ? 'b' : 'a', people: 0, happy, ripe: 0, fire: 0, name: 'Someone' }; if (role === 'home') q.people = s.e.capacity[q.level - 1] * .8; s.buildings.set(q.id, q); for (const [x, y] of s.tiles(i, j, size2)) s.grid[key(x, y)] = q.id; }
   for (let n = w(); n > 0; n--) { const a = w(), k = a & 2047; if (ok(k)) s.trees.set(k, Math.min(2, a >> 11 & 3)); }

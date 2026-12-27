@@ -1,5 +1,6 @@
 // City simulation. No rendering here, so it can run and be tested in Node.
-import { N, BASE, OFF, PLOT, PLOTS, PLOT_COST, ERAS, ROLES, WEATHER, FIRST, ROAD_COST, TREE_COST, RANKS, LOT, val, weekNow, challenge } from './data.js';
+import { N, BASE, OFF, PLOT, PLOTS, PLOT_COST, ERAS, ROLES, WEATHER, ROAD_COST, TREE_COST, RANKS, LOT, val, weekNow, challenge } from './data.js';
+import { NAT, kind, a, firstNames } from './nations.js';
 
 const D4 = [[0, 1], [1, 0], [0, -1], [-1, 0]];            // south, east, north, west: matches rot 0..3
 export const key = (i, j) => j * N + i;
@@ -20,7 +21,7 @@ export function makeLand(plots = [], seed = 5) {
 
 export class Sim {
   constructor(era, name = 'Brickford') {
-    this.era = era; this.name = name; this.plots = []; this.wild = 0; this.land = makeLand();
+    this.era = era; this.nat = ''; this.name = name; this.plots = []; this.wild = 0; this.land = makeLand();
     this.t = .37; this.money = era === 'old' ? 4000 : 6500; this.tax = 10; this.speed = 1;
     this.weather = 'sun'; this.auto = true; this.weatherLeft = 1.5;
     this.food = 60; this.water = 60; this.pop = 0; this.happy = 60; this.next = 1;
@@ -64,6 +65,7 @@ export class Sim {
   lockText(role) { const R = ROLES[role]; return this.rank < (R.rank || 0) ? `as a ${RANKS[R.rank].name[this.era === 'old' ? 0 : 1].toLowerCase()}` : `at ${R.unlock} people`; }
 
   // ---- ranks, trade and the weekly challenge ----
+  called(role) { const t = a(kind(role, this)); return t[0].toUpperCase() + t.slice(1); }
   rankName(r = this.rank) { return RANKS[r].name[this.era === 'old' ? 0 : 1]; }
   goals() { return RANKS[this.rank].goals.map(g => { const have = Math.min(g.need, g.have(this)); return { text: g.text(this), have, need: g.need, done: have >= g.need }; }); }
   promote() { const R = RANKS[this.rank]; if (!R.goals.length || !this.goals().every(g => g.done)) return; this.rank++; this.money += R.reward; this.on('rank', { reward: R.reward, opens: RANKS[this.rank].opens }); }
@@ -81,14 +83,14 @@ export class Sim {
     }
     return -1;
   }
-  place(role, i, j, rot = null) {
+  place(role, i, j, rot = null, look = null) {
     const err = this.check(role, i, j); if (err) return { err };
     if (!this.free) this.money -= this.costOf(role);
     for (const [a, b] of this.tiles(i, j, this.sizeOf(role))) if (this.trees.delete(key(a, b))) this.on('tree', { k: key(a, b), gone: true });
     if (role === 'road') { this.grid[key(i, j)] = 'road'; this.recount(); return { road: true }; }
     if (role === 'tree') { this.trees.set(key(i, j), Math.floor(this.rand() * 3)); if (!this.free) this.count.trees++; this.on('tree', { k: key(i, j) }); return { tree: true }; }
     const s = this.sizeOf(role), f = this.faceRoad(i, j, s);
-    const b = { id: this.next++, role, i, j, s, rot: rot ?? Math.max(0, f), level: 1, look: this.rand() < .5 ? 'a' : 'b', people: 0, happy: 60, ripe: 0, fire: 0, name: FIRST[Math.floor(this.rand() * FIRST.length)] };
+    const b = { id: this.next++, role, i, j, s, rot: rot ?? Math.max(0, f), level: 1, look: look ?? (this.rand() < .5 ? 'a' : 'b'), people: 0, happy: 60, ripe: 0, fire: 0, name: ((l, r) => l[Math.floor(r * l.length)])(firstNames(this.nat), this.rand()) };
     this.buildings.set(b.id, b); for (const [a, c] of this.tiles(i, j, s)) this.grid[key(a, c)] = b.id;
     this.recount(); return { b };
   }
@@ -225,7 +227,7 @@ export class Sim {
   ask() {
     const f = this.flow, homes = [...this.buildings.values()].filter(b => b.role === 'home' && b.people >= 1 && b.linked);
     if (!homes.length) return null;
-    const has = k => this.requests.some(q => q.kind === k), list = [], old = this.era === 'old', nm = r => ROLES[r].name[old ? 0 : 1].toLowerCase();
+    const has = k => this.requests.some(q => q.kind === k), list = [], old = this.era === 'old', nm = r => kind(r, this);
     const add = (kind, text, w, days, reward, more = {}) => { if (!has(kind)) list.push({ kind, text, w, left: days, days, reward, ...more }); };
     const bare = k => homes.find(h => h.cover && !h.cover[k]);
     if (f.supply.water < f.need.water * 1.08) add('water', old ? 'The buckets come up empty. We need another well.' : 'The taps are running dry. We need more water.', f.ok.water < 1 ? 9 : 4, 1.6, 180);
@@ -265,11 +267,11 @@ export class Sim {
     if (o.jobs < .7) return 'jobs'; if (h.dirt > 2) return 'dirt'; return null;
   }
 
-  save() { const o = {}; for (const k of ['era', 'name', 't', 'money', 'tax', 'weather', 'auto', 'weatherLeft', 'food', 'water', 'pop', 'happy', 'next', 'requests', 'requestIn', 'mods', 'peak', 'free', 'plots', 'rank', 'count', 'deals', 'week', 'stars', 'guide']) o[k] = this[k]; o.n = N; o.roads = this.grid.flatMap((g, k) => g === 'road' ? [k] : []); o.trees = [...this.trees]; o.b = [...this.buildings.values()].map(({ cover, nets, linked, dirt, max, ...b }) => b); return o; }
+  save() { const o = {}; for (const k of ['era', 'nat', 'name', 't', 'money', 'tax', 'weather', 'auto', 'weatherLeft', 'food', 'water', 'pop', 'happy', 'next', 'requests', 'requestIn', 'mods', 'peak', 'free', 'plots', 'rank', 'count', 'deals', 'week', 'stars', 'guide']) o[k] = this[k]; o.n = N; o.roads = this.grid.flatMap((g, k) => g === 'road' ? [k] : []); o.trees = [...this.trees]; o.b = [...this.buildings.values()].map(({ cover, nets, linked, dirt, max, ...b }) => b); return o; }
   /** Saves from before the sea grew used a 22 x 22 map. */
   static move(o) { const m = k => key(k % BASE + OFF, ((k / BASE) | 0) + OFF); return { ...o, n: N, plots: [], roads: o.roads.map(m), trees: o.trees.map(([k, t]) => [m(k), t]), b: o.b.map(b => ({ ...b, i: b.i + OFF, j: b.j + OFF })) }; }
   static load(o) {
-    if (o.n !== N) o = Sim.move(o); const s = new Sim(o.era, o.name); for (const k in o) if (!['roads', 'trees', 'b', 'n', 'plots'].includes(k)) s[k] = o[k]; s.setPlots(o.plots || []); if (!o.count) s.guide = -1;
+    if (o.n !== N) o = Sim.move(o); const s = new Sim(o.era, o.name); if (!NAT.includes(o.nat)) o.nat = ''; for (const k in o) if (!['roads', 'trees', 'b', 'n', 'plots'].includes(k)) s[k] = o[k]; s.setPlots(o.plots || []); if (!o.count) s.guide = -1;
     for (const k of o.roads) s.grid[k] = 'road'; s.trees = new Map(o.trees);
     for (const b of o.b) { s.buildings.set(b.id, b); for (const [a, c] of s.tiles(b.i, b.j, b.s)) s.grid[key(a, c)] = b.id; }
     s.recount(); return s;

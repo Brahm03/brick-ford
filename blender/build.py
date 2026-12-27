@@ -1,8 +1,10 @@
 import bpy, sys, json, math, random, time
 import numpy as np
 from town import T
-import wonders
+import wonders,os
 from animals import A
+NAT=os.environ.get('NAT')   # NAT=uz builds only that nation's pack
+if NAT: __import__(NAT); T={k:v for k,v in T.items() if k.startswith(NAT+'_')}
 from kit import *
 B=.045
 def srgb(h):
@@ -154,12 +156,12 @@ sc=bpy.context.scene; sc.render.engine='CYCLES'; sc.cycles.device='CPU'; sc.cycl
 MAT=bpy.data.materials.new('brick'); sc.render.bake.target='VERTEX_COLORS'
 only=sys.argv[1:] 
 bpy.ops.mesh.primitive_plane_add(size=60,location=(0,0,-.001)); plane=bpy.context.object
-info={};groups={'old':[],'new':[],'common':[]};t0=time.time();tris=0
+info={};groups={NAT+'-old':[],NAT+'-new':[]} if NAT else {'old':[],'new':[],'common':[]};t0=time.time();tris=0
 for name,b in T.items():
     if only and name not in only: continue
     m=mesh(b); 
     if name=='blade': blade(m)
-    ob=make(name,m); part=name.rsplit('_',1)[-1] in('body','head','leg','wing'); plane.hide_render=part or name in('sail','blade')
+    ob=make(name,m); part=name.rsplit('_',1)[-1] in('body','head','leg','wing'); plane.hide_render=part or name in('sail','blade') or name.endswith('_wheel')
     bpy.ops.object.select_all(action='DESELECT'); ob.select_set(True); bpy.context.view_layer.objects.active=ob
     bpy.ops.object.bake(type='AO'); ob.hide_render=True
     me=ob.data; n=len(me.vertices); a=np.zeros(n*4,np.float32); me.color_attributes['AO'].data.foreach_get('color',a); a=np.clip(a.reshape(-1,4)[:,0],0,1)
@@ -168,6 +170,7 @@ for name,b in T.items():
     c=me.color_attributes.new('Color','FLOAT_COLOR','POINT'); C=np.ones((n,4),np.float32); C[:,:3]=np.clip(np.array(m.c),0,1); c.data.foreach_set('color',C.ravel()); me.color_attributes.active_color=c; me.color_attributes.render_color_index=0
     uv=me.uv_layers.new(name='UVMap'); li=np.zeros(len(me.loops),np.int32); me.loops.foreach_get('vertex_index',li); uv.data.foreach_set('uv',np.stack([aa[li],u[li,1]],1).astype(np.float32).ravel())
     g='old' if part or name.startswith(('old','road_old')) or name in('cart','sail','person_old') else 'new' if name.startswith(('new','road_new')) or name in('car','van','bus','blade','person') else 'common'
+    if NAT: g=NAT+('-old' if '_old_' in name else '-new')
     groups[g].append(ob); k=sum(len(p.vertices)-2 for p in me.polygons); tris+=k
     if 'road' not in name and not part: info[name]={'size':b.size,'tris':k,'h':round(max(x[2]+x[5] for x in b.b),2),'spin':b.spin,'b':[[round(q,3) if isinstance(q,float) else q for q in x] for x in b.b]}
     print(name,len(b.b),'bricks',k,'tris',f'{time.time()-t0:.0f}s',flush=True)
@@ -177,7 +180,9 @@ for g,obs in groups.items():
     bpy.ops.object.select_all(action='DESELECT')
     for o in obs: o.select_set(True)
     bpy.ops.export_scene.gltf(filepath=f'../raw_{g}.glb',export_format='GLB',use_selection=True,export_yup=True,export_apply=False,export_materials='NONE',export_vertex_color='ACTIVE',export_active_vertex_color_when_no_material=True,export_animations=False,export_normals=True,export_texcoords=True)
-if not only:
+if NAT and not only:
+    for g in groups: json.dump({'colors':COL,'t':{k:v for k,v in info.items() if ('_old_' in k)==g.endswith('old')}},open(f'../info_{g}.json','w'),separators=(',',':'))
+elif not only:
     import base64
     json.dump({'colors':COL,'t':info,'a':A},open('../web/models/bricks-2.json','w'),separators=(',',':'))
     for g in groups: json.dump({'glb':base64.b64encode(open(f'../raw_{g}.glb','rb').read()).decode()},open(f'../web/models/{g}-2.json','w'))

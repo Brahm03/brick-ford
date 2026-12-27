@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { TILE, N, HALF, PLOT, PLOTS, ERAS, PAINTS, PARTS } from './data.js';
 import { key } from './sim.js';
+import { NATIONS } from './nations.js';
 import { Animals } from './animals.js';
 import { Batch, BrickPool, brickGeo, plastic, PLA, PAINT, MET, WIN, WAT, LAMP } from './brick.js';
 
@@ -10,9 +11,9 @@ const lin = hex => { const c = new THREE.Color('#' + hex); return [c.r, c.g, c.b
 const M = new THREE.Matrix4(), M2 = new THREE.Matrix4(), P = new THREE.Vector3(), Q = new THREE.Quaternion(), ONE = new THREE.Vector3(1, 1, 1), Y = new THREE.Vector3(0, 1, 0), S = new THREE.Vector3();
 const at = (x, y, z, r = 0, s = 1) => M.compose(P.set(x, y, z), Q.setFromAxisAngle(Y, r), S.setScalar(s));
 export const tileX = i => (i + .5) * TILE - HALF;
-const GRASS = ['4d9a44', '4f9d46', '4b9742', '519f49'].map(lin), SAND = ['d9c08c', 'd6bc87'].map(lin);
+const GRASS = { '': ['4d9a44', '4f9d46', '4b9742', '519f49'].map(lin), ...Object.fromEntries(Object.entries(NATIONS).map(([k, n]) => [k, n.grass.map(lin)])) }, SAND = ['d9c08c', 'd6bc87'].map(lin);
 const W = N * TILE;                                         // studs across
-const SMOKE = { old_home1a: [[1.5, 10.3, -1.5, .5]], old_home1b: [[1.5, 10.3, -1.5, .5]], old_home2a: [[-2, 14.5, -2, .5]], old_home2b: [[-2, 14.5, -2, .5]], old_home3a: [[-2.5, 18.2, -1, .5], [2.5, 18.2, -1, .5]], old_home3b: [[-2.5, 18.2, -1, .5], [2.5, 18.2, -1, .5]], old_work: [[-5, 14.8, -4, 1]],
+const SMOKE = { uz_old_work: [[4.6, 8.4, -3.8, .8]], uz_new_work: [[6.2, 11.6, -6.2, .9]], us_old_work: [[4, 12.6, -5.4, .9]], us_new_work: [[5.9, 15.6, 3.2, 1]], uk_old_work: [[6, 28, -4.6, 1.2]], uk_old_workb: [[-4.6, 12.4, 2, .9], [1.2, 13.6, 2.4, .9], [5.6, 12, -4.4, .9]], uk_new_work: [[6.2, 18.4, 4.6, 1]], uk_old_home1a: [[3.1, 9.7, -.6, .5]], uk_old_home1b: [[-2.6, 10.6, -.5, .5]], uk_old_home2a: [[0, 15.4, -1.1, .5]], uk_old_tavern: [[-2.7, 13.8, -1.1, .5]], us_old_home1a: [[3.1, 9.2, -1, .5]], us_old_home1b: [[-1.9, 9.2, -.9, .5]], us_old_wonder: [[5.2, 6.3, 4.65, 1]], old_home1a: [[1.5, 10.3, -1.5, .5]], old_home1b: [[1.5, 10.3, -1.5, .5]], old_home2a: [[-2, 14.5, -2, .5]], old_home2b: [[-2, 14.5, -2, .5]], old_home3a: [[-2.5, 18.2, -1, .5], [2.5, 18.2, -1, .5]], old_home3b: [[-2.5, 18.2, -1, .5], [2.5, 18.2, -1, .5]], old_work: [[-5, 14.8, -4, 1]],
   new_work: [[-5.4, 11.9, 4.6, 1], [-2.8, 11.9, 4.6, 1]], new_power: [[-4, 10.2, -3.6, 2.6], [3.2, 10.2, -3.6, 2.6], [-5.4, 13.6, 4, .8]] };
 const BARE = new Set(['home', 'water', 'clean', 'health', 'safety']);  // lots that keep their studs
 
@@ -24,10 +25,10 @@ export class World {
     this.studHi = new Batch(this.g, this.studTile(12, true), this.mat, { cap: 120, shadow: false }); this.studLo = new Batch(this.g, this.studTile(6, false), this.mat, { cap: 400, shadow: false }); this.studs = new Map(); this.studNo = { add: () => ({ batch: this.studNo }), remove() {} };
     this.contact(); this.particles(); this.animals = new Animals(this); this.rising = [];
   }
-  async load(era, onProgress) {
+  async load(era, nat = '', onProgress) {
     const L = new GLTFLoader(), get = async n => {
-      if (this.geo['@' + n]) return; const r = await fetch(`models/${n}-2.json`); if (!r.ok) throw new Error('models are missing'); const rd = r.body.getReader(), parts = []; let got = 0; for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; onProgress?.({ loaded: got }); }
-      const bin = atob(JSON.parse(await new Blob(parts).text()).glb), buf = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i); const g = await L.parseAsync(buf.buffer, ''); g.scene.updateMatrixWorld(true);
+      if (this.geo['@' + n]) return; const r = await fetch(`models/${n}.json`); if (!r.ok) throw new Error('models are missing'); const rd = r.body.getReader(), parts = []; let got = 0; for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; this.loaded = (this.loaded || 0) + value.length; onProgress?.({ loaded: this.loaded }); }
+      const file = JSON.parse(await new Blob(parts).text()); if (file.t) { Object.assign(this.info, file.t); this.colorList = Object.values(file.colors).map(lin); } const bin = atob(file.glb), buf = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i); const g = await L.parseAsync(buf.buffer, ''); g.scene.updateMatrixWorld(true);
       g.scene.traverse(o => { if (!o.isMesh) return; const s = o.geometry, d = new THREE.BufferGeometry(); d.setIndex(s.index);
         const p = s.attributes.position, n0 = s.attributes.normal, uv = s.attributes.uv, a = new Float32Array(p.count * 3), b = new Float32Array(p.count * 3), c = new Float32Array(p.count * 2), v = new THREE.Vector3(), sc = new THREE.Vector3().setFromMatrixScale(o.matrixWorld).x;
         for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld).toArray(a, i * 3); v.fromBufferAttribute(n0, i).normalize().toArray(b, i * 3); c[i * 2] = uv.getX(i); c[i * 2 + 1] = uv.getY(i); }
@@ -36,8 +37,12 @@ export class World {
       this.geo['@' + n] = true;
     };
     if (!this.info) { const j = await (await fetch('models/bricks-2.json')).json(); this.info = j.t; this.animalInfo = j.a; this.colors = Object.fromEntries(Object.entries(j.colors).map(([k, v]) => [k, lin(v)])); this.colorList = Object.values(this.colors); }
-    await Promise.all([get('common'), get(era)]);
+    await Promise.all([get('common-2'), get(era + '-2'), nat && get(`${nat}-${era}-1`)]);
   }
+  /** The nation's own version of a model, if it has one. */
+  skin(name) { const s = this.sim, n = s.nat && `${s.nat}_${s.era}_${name}`; return n && this.geo[n] ? n : null; }
+  /** Every design a building can have here. */
+  looks(role, level = 1) { const { era, nat } = this.sim, k = `${era}_${role}` + (role === 'home' ? level : ''), l = role === 'home' ? ['a', 'b'] : ['', 'b'], f = p => l.map(x => p + x).filter(x => this.info[x]), own = nat ? f(`${nat}_${k}`) : []; return own.length ? own : f(k); }
   B(name) { return this.batch[name] ??= new Batch(this.g, this.geo[name], this.mat, { cap: 8 }); }
   studTile(seg, bevel) {
     const one = brickGeo(0, 1, .4, 1), p = [], n = [], u = [], idx = [], pr = bevel ? [[.3, 0, 1, 0, .5], [.3, .16, 1, 0, 1], [.27, .2, 0, 1, 1]] : [[.3, 0, 1, 0, .6], [.3, .2, .5, .8, 1]]; one.dispose();
@@ -60,7 +65,7 @@ export class World {
   /** Brings plates in line with the land map. New plates rise out of the sea. */
   syncLand(animate) {
     const sim = this.sim, tiles = []; this.landItems ??= new Map(); let n = 0;
-    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const k = key(i, j), l = sim.land[k]; if (!l) continue; const x = tileX(i), z = tileX(j), t = l === 2 ? SAND[(i + j) % 2] : GRASS[(i * 7 + j * 13) % 4], o = this.landItems.get(k); tiles.push([k, x, z]);
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const k = key(i, j), l = sim.land[k]; if (!l) continue; const x = tileX(i), z = tileX(j), t = l === 2 ? SAND[(i + j) % 2] : GRASS[sim.nat || ''][(i * 7 + j * 13) % 4], o = this.landItems.get(k); tiles.push([k, x, z]);
       if (o) { if (this.grass[k] !== t) { this.grass[k] = t; this.plates.tint.setXYZ(o.at, ...t); this.plates.tint.needsUpdate = true; const s = this.studs.get(k); if (s) { s.batch.remove(s); this.studs.delete(k); } } continue; }
       this.grass[k] = t; const it = this.plates.add(at(x, animate ? -9 : -1.2, z), t); this.landItems.set(k, it); if (animate) this.rising.push({ k, it, x, z, t: -(n++ % 16) * .06 }); }
     this.phys?.land(tiles, TILE); this.syncStuds();
@@ -83,14 +88,14 @@ export class World {
   }
   syncRoads() {
     const sim = this.sim; for (let k = 0; k < N * N; k++) { const i = k % N, j = (k / N) | 0, r = sim.grid[k] === 'road', m = r ? (sim.isRoad(i, j - 1) ? 1 : 0) | (sim.isRoad(i + 1, j) ? 2 : 0) | (sim.isRoad(i, j + 1) ? 4 : 0) | (sim.isRoad(i - 1, j) ? 8 : 0) : -1, o = this.roads.get(k);
-      if (o && o.m === m) continue; if (o) { o.it.batch.remove(o.it); this.roads.delete(k); this.fillBase(i, j, 1, 0); } if (r) { this.roads.set(k, { m, it: this.B(`road_${sim.era}_${m}`).add(at(tileX(i), 0, tileX(j))) }); this.fillBase(i, j, 1, -1); } }
+      if (o && o.m === m) continue; if (o) { o.it.batch.remove(o.it); this.roads.delete(k); this.fillBase(i, j, 1, 0); } if (r) { this.roads.set(k, { m, it: this.B(this.skin('road_' + m) || `road_${sim.era}_${m}`).add(at(tileX(i), 0, tileX(j))) }); this.fillBase(i, j, 1, -1); } }
     this.syncStuds();
   }
-  addTree(k) { const n = ['tree_oak', 'tree_lime', 'tree_pine'][this.sim.trees.get(k)], r = ((k * 7919) % 100) / 100; this.dropTree(k); this.treeItems.set(k, this.B(n).add(at(tileX(k % N) + Math.round(r * 4 - 2), 0, tileX((k / N) | 0) + Math.round(((k * 104729) % 100) / 25 - 2), r * 6, .9 + r * .35), [1, 1, 1], r)); }
+  addTree(k) { const n = ['tree_oak', 'tree_lime', 'tree_pine'][this.sim.trees.get(k)], r = ((k * 7919) % 100) / 100; this.dropTree(k); this.treeItems.set(k, this.B(this.skin(n) || n).add(at(tileX(k % N) + Math.round(r * 4 - 2), 0, tileX((k / N) | 0) + Math.round(((k * 104729) % 100) / 25 - 2), r * 6, .9 + r * .35), [1, 1, 1], r)); }
   dropTree(k) { const t = this.treeItems.get(k); if (t) { t.batch.remove(t); this.treeItems.delete(k); } }
 
   // ---- buildings ----
-  tpl(b) { return `${this.sim.era}_${b.role}` + (b.role === 'home' ? b.level + b.look : ''); }
+  tpl(b) { const l = this.looks(b.role, b.level); return l[(b.look === 'b' ? 1 : 0) % l.length]; }
   matrix(b) { return new THREE.Matrix4().compose(new THREE.Vector3(tileX(b.i) + (b.s - 1) * TILE / 2, 0, tileX(b.j) + (b.s - 1) * TILE / 2), new THREE.Quaternion().setFromAxisAngle(Y, b.rot * Math.PI / 2), ONE); }
   addBuilding(b, animate = true) {
     const name = this.tpl(b), info = this.info[name], m = this.matrix(b), o = { b, name, m, item: null }; this.shown.set(b.id, o);
@@ -112,7 +117,7 @@ export class World {
   rebuild(b) { this.takeDown(b.id); this.addBuilding(b, true); this.puff(this.matrix(b), b.s * 5, 14); }
   /** The building turns into real rigid bricks. */
   collapse(id, how = 'push', from = null) {
-    const o = this.takeDown(id); if (!o) return; const list = this.info[o.name].b.filter(q => q[4] * q[5] * q[6] > .06 && !(q[4] > 2.5 && q[6] > 2.5 && q[5] > 2)).sort((a, b) => b[4] * b[5] * b[6] - a[4] * a[5] * a[6]).slice(0, 260), H = this.info[o.name].h, a = Math.random() * 6.28, dir = new THREE.Vector3(Math.cos(a), 0, Math.sin(a)), v = new THREE.Vector3(), w = new THREE.Vector3(), c = new THREE.Vector3().setFromMatrixPosition(o.m);
+    const o = this.takeDown(id); if (!o) return; const whole = this.info[o.name], turn = whole.spin && this.info[whole.spin[3]], all = turn && /wheel/.test(whole.spin[3]) ? whole.b.concat(turn.b.map(q => [q[0], q[1] + whole.spin[0], q[2] + whole.spin[1], q[3] + whole.spin[2], ...q.slice(4)])) : whole.b, list = all.filter(q => q[4] * q[5] * q[6] > .06 && !(q[4] > 2.5 && q[6] > 2.5 && q[5] > 2)).sort((a, b) => b[4] * b[5] * b[6] - a[4] * a[5] * a[6]).slice(0, 260), H = this.info[o.name].h, a = Math.random() * 6.28, dir = new THREE.Vector3(Math.cos(a), 0, Math.sin(a)), v = new THREE.Vector3(), w = new THREE.Vector3(), c = new THREE.Vector3().setFromMatrixPosition(o.m);
     if (from) dir.set(c.x - from.x, 0, c.z - from.z).normalize();
     for (const q of list) {
       const m = new THREE.Matrix4().multiplyMatrices(o.m, M.makeTranslation(q[1], q[2], q[3])); P.setFromMatrixPosition(m); const low = 1 - q[2] / H; v.set(0, 0, 0); w.set((Math.random() - .5) * 1.5, (Math.random() - .5) * 1.5, (Math.random() - .5) * 1.5);
@@ -196,9 +201,9 @@ export class World {
     for (let n = 0; n < q.length; n++) { const c = q[n]; if (goal.has(c)) { const r = []; for (let k = c; k !== -1; k = from.get(k)) r.push(k); return r.reverse(); } const i = c % N, j = (c / N) | 0, o = Math.random() < .5 ? 1 : -1; for (const [x, z] of [[o, 0], [0, o], [-o, 0], [0, -o]]) if (sim.isRoad(i + x, j + z) && !from.has(key(i + x, j + z))) { from.set(key(i + x, j + z), c); q.push(key(i + x, j + z)); } } return null;
   }
   spawnAgent(car, homes, others) {
-    const pickOne = l => l[Math.floor(Math.random() * l.length)], home = pickOne(homes), goal = pickOne(others); if (!home || !goal || home === goal) return; const back = Math.random() < .4, r = this.route(back ? goal : home, back ? home : goal); if (!r || r.length < 2) return; const o = car ? 1.3 : 3.25 + Math.random() * .3, pts = [], side = car ? 1 : Math.random() < .5 ? 1 : -1;
+    const pickOne = l => l[Math.floor(Math.random() * l.length)], home = pickOne(homes), goal = pickOne(others); if (!home || !goal || home === goal) return; const back = Math.random() < .4, r = this.route(back ? goal : home, back ? home : goal); if (!r || r.length < 2) return; const o = car ? 1.3 : 3.25 + Math.random() * .3, pts = [], nation = NATIONS[this.sim.nat], side = car ? (nation?.left ? -1 : 1) : Math.random() < .5 ? 1 : -1;
     const c = k => [tileX(k % N), tileX((k / N) | 0)]; for (let n = 0; n < r.length; n++) { const [x, z] = c(r[n]), a = n ? c(r[n - 1]) : null, b = n < r.length - 1 ? c(r[n + 1]) : null, din = a ? [(x - a[0]) / TILE, (z - a[1]) / TILE] : [(b[0] - x) / TILE, (b[1] - z) / TILE], out = b ? [(b[0] - x) / TILE, (b[1] - z) / TILE] : din, turn = din[0] !== out[0] || din[1] !== out[1]; let ox = -din[1] * o * side, oz = din[0] * o * side; if (turn) { ox += -out[1] * o * side; oz += out[0] * o * side; } pts.push([x + ox, z + oz]); }
-    const tint = pickOne([[.55, .02, .02], [.02, .12, .4], [.75, .75, .72], [.03, .03, .04], [.6, .35, .02], [.04, .25, .1], [.35, .5, .6], [.5, .06, .25], [.7, .5, .04]]), name = car ? pickOne(ERAS[this.sim.era].cars) : ERAS[this.sim.era].person;
+    const tint = pickOne(nation ? (car && this.sim.era === 'new' ? nation.tints : nation.cloth) : [[.55, .02, .02], [.02, .12, .4], [.75, .75, .72], [.03, .03, .04], [.6, .35, .02], [.04, .25, .1], [.35, .5, .6], [.5, .06, .25], [.7, .5, .04]]), plainName = car ? pickOne(ERAS[this.sim.era].cars) : ERAS[this.sim.era].person, name = this.skin(car ? plainName : 'person') || plainName;
     const g = { car, home, goal, back, pts, n: 0, x: pts[0][0], z: pts[0][1], a: Math.atan2(pts[1][0] - pts[0][0], pts[1][1] - pts[0][1]), v: 0, max: car ? (this.sim.era === 'old' ? 4.2 : 9 + Math.random() * 3) : 1.5 + Math.random() * .8, it: null, y: 0, s: 0, phase: Math.random() * 6 }; g.it = this.B(name).add(at(g.x, 0, g.z), tint); this.agents.push(g);
   }
   traffic(dt, night) {
@@ -236,7 +241,7 @@ export class World {
       if (a.t >= a.end) { for (const p of a.parts) if (p.it) p.it.batch.remove(p.it); this.builds.splice(this.builds.indexOf(a), 1); this.finish(a.o); } }
     if (this.dropping?.length) this.dropping = this.dropping.filter(b => { if (!this.free.has(b.id)) return false; b.t += real * 6; const h = Math.max(0, b.fromY * (1 - b.t * b.t)); b.item.batch.set(b.item, this.brickMatrix(b, b.y + h)); if (h <= 0) this.onClick?.(1); return h > 0; });
     if (this.rising.length) { this.rising = this.rising.filter(r => { r.t += real; const f = Math.min(1, Math.max(0, r.t / 1.1)), e = 1 - Math.pow(1 - f, 3) + Math.sin(f * Math.PI) * .06; this.plates.set(r.it, at(r.x, -9 + 7.8 * (f >= 1 ? 1 : e), r.z)); if (r.t > 0 && Math.random() < real * 5) this.bit(r.x + (Math.random() - .5) * 8, -.8, r.z + (Math.random() - .5) * 8, 0, 4 + Math.random() * 3, 0, 1.2, 1.5, .8, [.85, .93, .97], .5); return f < 1; }); if (!this.rising.length) { this.syncStuds(); this.onClick?.(1); } }
-    for (const s of this.spinners) { const o = s.o.b.linked ? 1 : .05; s.w = (s.w ?? 0) + (wind * 1.1 * o - (s.w ?? 0)) * Math.min(1, real * .5); s.a += s.w * real; s.it.batch.set(s.it, M.makeRotationZ(-s.a).premultiply(s.m)); }
+    for (const s of this.spinners) { const o = s.o.b.linked ? 1 : .05; s.w = (s.w ?? 0) + (wind * (/wheel/.test(this.info[s.o.name].spin[3]) ? .12 : 1.1) * o - (s.w ?? 0)) * Math.min(1, real * .5); s.a += s.w * real; s.it.batch.set(s.it, M.makeRotationZ(-s.a).premultiply(s.m)); }
     if (dt > 0) this.animals.update(Math.min(dt, .1), { night, wind, storm: wind > 1.6 });
     if (dt > 0) this.traffic(Math.min(dt, .1), night); this.air(real, wind, cold);
   }

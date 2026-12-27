@@ -53,11 +53,11 @@ export const LOT = { size: 20, days: 2, prices: [60, 90, 120], shipBuys: 45, shi
 export const GOODS = { food: ['Food', 'Food'], water: ['Water', 'Water'], energy: ['Firewood', 'Power'] };
 
 // City ranks. Each list of goals leads to the next rank. have(sim) is compared with need.
-const n = (s, r) => { let c = 0; for (const b of s.buildings.values()) if (b.role === r && b.linked) c++; return c; }, o = s => s.era === 'old';
+const n = (s, r) => { let c = 0; for (const b of s.buildings.values()) if (b.role === r && b.linked) c++; return c; };
 export const RANKS = [
   { name: ['Hamlet', 'Settlement'], reward: 300, goals: [
     { text: () => '20 people', have: s => s.peak, need: 20 },
-    { text: s => o(s) ? 'A market' : 'A supermarket', have: s => n(s, 'shop'), need: 1 },
+    { text: s => s.called('shop'), have: s => n(s, 'shop'), need: 1 },
     { text: () => 'Grant 2 wishes', have: s => s.count.wishes, need: 2 }] },
   { name: ['Village', 'Small town'], opens: 'tavern', reward: 600, goals: [
     { text: () => '60 people', have: s => s.peak, need: 60 },
@@ -65,11 +65,11 @@ export const RANKS = [
     { text: () => 'Grant 6 wishes', have: s => s.count.wishes, need: 6 }] },
   { name: ['Market town', 'Town'], opens: 'arena', reward: 1200, goals: [
     { text: () => '140 people', have: s => s.peak, need: 140 },
-    { text: s => o(s) ? 'Healer, watchtower and school' : 'Hospital, fire station and school', have: s => ['health', 'safety', 'school'].filter(r => n(s, r)).length, need: 3 },
+    { text: () => 'Health care, fire watch and school', have: s => ['health', 'safety', 'school'].filter(r => n(s, r)).length, need: 3 },
     { text: () => 'Trade twice', have: s => s.count.trades, need: 2 }] },
   { name: ['Royal town', 'City'], opens: 'wonder', reward: 3000, goals: [
     { text: () => '300 people', have: s => s.peak, need: 300 },
-    { text: s => o(s) ? 'A cathedral' : 'A skyscraper', have: s => n(s, 'landmark'), need: 1 },
+    { text: s => s.called('landmark'), have: s => n(s, 'landmark'), need: 1 },
     { text: () => 'Grant 15 wishes', have: s => s.count.wishes, need: 15 }] },
   { name: ['Kingdom', 'Metropolis'], goals: [] },
 ];

@@ -1,6 +1,7 @@
 // Keeping a city: the whole game as text, and an encrypted copy that a recovery code opens.
 import { N, ROLES, WEATHER, PARTS, PAINTS, PLOTS, RANKS, GOODS } from './data.js';
 import { Sim } from './sim.js';
+import { NAT } from './nations.js';
 
 const pipe = async (bytes, s) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(s)).arrayBuffer());
 const b64 = u => { let s = ''; for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
@@ -19,7 +20,7 @@ export async function fromText(t) { t = String(t).trim(); if (!/^BS1\.[\w-]{20,}
 export function clean(o) {
   const s = o?.sim, bad = () => { throw new Error('This save is damaged. Copy all of it and try again.'); }, num = (v, a, b, d = a) => typeof v === 'number' && Number.isFinite(v) ? Math.max(a, Math.min(b, v)) : d, int = (v, m) => Number.isInteger(v) && v >= 0 && v < m, str = (v, n = 24) => typeof v === 'string' ? v.slice(0, n) : '';
   if (!s || s.n !== N || !['old', 'new'].includes(s.era) || !Array.isArray(s.b) || !Array.isArray(s.roads) || !Array.isArray(s.trees)) bad();
-  const K = N * N, r = { n: N, era: s.era, name: str(s.name) || 'Brickford', t: num(s.t, 0, 1e6), money: num(s.money, -1e9, 1e9, 0), tax: num(s.tax, 0, 20, 10), weather: WEATHER[s.weather] ? s.weather : 'sun', auto: s.auto !== false, weatherLeft: num(s.weatherLeft, 0, 9, 1), food: num(s.food, 0, 1e6), water: num(s.water, 0, 1e6), pop: num(s.pop, 0, 1e6), happy: num(s.happy, 0, 100, 60), next: num(s.next, 1, 1e9, 1), requestIn: num(s.requestIn, 0, 9, .5), peak: num(s.peak, 0, 1e6), free: false, stars: num(s.stars, 0, 1e4), guide: num(s.guide, -1, 20, -1), rank: Math.floor(num(s.rank, 0, RANKS.length - 1)) };
+  const K = N * N, r = { n: N, era: s.era, nat: NAT.includes(s.nat) ? s.nat : '', name: str(s.name) || 'Brickford', t: num(s.t, 0, 1e6), money: num(s.money, -1e9, 1e9, 0), tax: num(s.tax, 0, 20, 10), weather: WEATHER[s.weather] ? s.weather : 'sun', auto: s.auto !== false, weatherLeft: num(s.weatherLeft, 0, 9, 1), food: num(s.food, 0, 1e6), water: num(s.water, 0, 1e6), pop: num(s.pop, 0, 1e6), happy: num(s.happy, 0, 100, 60), next: num(s.next, 1, 1e9, 1), requestIn: num(s.requestIn, 0, 9, .5), peak: num(s.peak, 0, 1e6), free: false, stars: num(s.stars, 0, 1e4), guide: num(s.guide, -1, 20, -1), rank: Math.floor(num(s.rank, 0, RANKS.length - 1)) };
   r.plots = (Array.isArray(s.plots) ? s.plots : []).filter(p => int(p, PLOTS * PLOTS)); r.roads = s.roads.filter(k => int(k, K)); r.trees = s.trees.filter(t => Array.isArray(t) && int(t[0], K) && int(t[1], 3)).map(t => [t[0], t[1]]);
   r.count = Object.fromEntries(['wishes', 'trees', 'people', 'trades', 'bricks'].map(k => [k, num(s.count?.[k], 0, 1e9)])); r.week = s.week && int(s.week.w, 1e6) ? { w: s.week.w, paid: !!s.week.paid, base: Object.fromEntries(Object.keys(r.count).map(k => [k, num(s.week.base?.[k], 0, 1e9)])) } : null;
   r.mods = (Array.isArray(s.mods) ? s.mods : []).slice(0, 60).map(m => ({ v: num(m?.v, -20, 20, 0), left: num(m?.left, 0, 9) })); r.deals = (Array.isArray(s.deals) ? s.deals : []).filter(d => GOODS[d?.good]).slice(0, 40).map(d => ({ good: d.good, n: num(d.n, -200, 200, 0), left: num(d.left, 0, 9), ship: !!d.ship }));
