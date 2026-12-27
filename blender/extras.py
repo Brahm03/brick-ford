@@ -10,7 +10,7 @@ def person(b,legs,hat,skin='nougat'):
     if hat=='cowboy': b.cyl(0,1.68,0,.5,.07,'brown'); b.cyl(0,1.74,0,.27,.28,'brown'); b.cyl(0,1.75,0,.29,.07,'black')
     if hat=='cap': b.cyl(0,1.66,0,.28,.2,'dblue'); b.tile(-.2,1.68,.2,.4,.06,.32,'dblue')
     if hat=='top': b.cyl(0,1.68,0,.42,.06,'black'); b.cyl(0,1.73,0,.26,.44,'black'); b.cyl(0,1.75,0,.27,.08,'dred')
-    if hat=='flat': b.cyl(0,1.68,0,.33,.12,'dgray'); b.tile(-.22,1.68,.15,.44,.07,.3,'dgray')
+    if hat=='flat': b.cyl(0,1.68,0,.33,.17,'dgray'); b.tile(-.22,1.68,.15,.44,.07,.3,'dgray')
 def people(TPL,nat,hat,hat2=None):
     TPL(nat+'_old_person')(lambda b:person(b,'brown',hat)); TPL(nat+'_new_person')(lambda b:person(b,'dblue',hat2 or hat))
 def poplar(TPL,nat):

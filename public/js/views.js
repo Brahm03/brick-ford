@@ -63,14 +63,14 @@ export class Views {
   }
 
   // ---- Walk ----
-  ground(x, z) { const X = Math.floor(x + HALF), Z = Math.floor(z + HALF); if (X < 0 || Z < 0 || X >= W || Z >= W || !this.g.sim.land[key(X >> 3, Z >> 3)]) return 1e9; const s = this.g.sim, i = X >> 3, j = Z >> 3; if (s.isRoad(i, j)) { const a = x - tileX(i), b = z - tileX(j), A = Math.abs(a) > 2.6, B = Math.abs(b) > 2.6; return (A && B) || (A && !s.isRoad(i + Math.sign(a), j)) || (B && !s.isRoad(i, j + Math.sign(b))) ? .54 : .21; } return Math.max(.21, this.g.world.top[Z * W + X]); }
+  ground(x, z) { const X = Math.floor(x + HALF), Z = Math.floor(z + HALF); if (X < 0 || Z < 0 || X >= W || Z >= W || !this.g.sim.land[key(X >> 3, Z >> 3)]) return 1e9; if (this.g.world.life.solid.has(Z * W + X)) return 9; const s = this.g.sim, i = X >> 3, j = Z >> 3; if (s.isRoad(i, j)) { const a = x - tileX(i), b = z - tileX(j), A = Math.abs(a) > 2.6, B = Math.abs(b) > 2.6; return (A && B) || (A && !s.isRoad(i + Math.sign(a), j)) || (B && !s.isRoad(i, j + Math.sign(b))) ? .54 : .21; } return Math.max(.21, this.g.world.top[Z * W + X]); }
   /** Highest ground under the feet, or something huge where nobody can stand. */
   under(x, z) { let h = 0; for (const [a, b] of [[.45, .45], [-.45, .45], [.45, -.45], [-.45, -.45]]) h = Math.max(h, this.ground(x + a, z + b)); return h; }
   setWalk(on) {
     const g = this.g, { ctl, camera, sim } = g; if (on === !!this.walk || (on && !this.free)) return;
     if (on) {
       this.setCheck(''); g.setFlat(false); g.setTool({ kind: 'look' }); g.select(null); g.still(); const back = g.camNow(), t = ctl.target; let best = null, bd = 1e9; // start on the nearest road, facing along it
-      for (const [k, r] of sim.grid.entries()) { if (r !== 'road') continue; const i = k % N, j = (k / N) | 0, d = Math.hypot(tileX(i) - t.x, tileX(j) - t.z); if (d < bd) { bd = d; best = [i, j]; } }
+      for (const [k, r] of sim.grid.entries()) { if (r !== 'road') continue; const i = k % N, j = (k / N) | 0, F = g.world.life.feast; if (F && Math.hypot(tileX(i) - F.x, tileX(j) - F.z) < 15) continue; const d = Math.hypot(tileX(i) - t.x, tileX(j) - t.z); if (d < bd) { bd = d; best = [i, j]; } }
       let x, z, yaw = Math.atan2(t.x - camera.position.x, t.z - camera.position.z); if (best) { const [i, j] = best; x = tileX(i); z = tileX(j); const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([a, b]) => { let n = 0; while (sim.isRoad(i + a * (n + 1), j + b * (n + 1))) n++; return [n, Math.atan2(a, b)]; }).sort((a, b) => b[0] - a[0]); if (dirs[0][0]) yaw = dirs[0][1]; x -= Math.cos(yaw) * 3.1; z += Math.sin(yaw) * 3.1; }
       else { x = z = 0; for (let r = 0; r < HALF && this.under(x, z) > 2; r += .5) { x = Math.cos(r * 2.4) * r; z = Math.sin(r * 2.4) * r; } if (this.under(x, z) > 2) return g.toast('There is no room to stand here'); }
       this.walk = { x, z, y: Math.min(3, this.under(x, z)), yaw, pitch: 0, pace: 0, step: 0, back }; ctl.enabled = false; this.rest(); g.$('wkhint').hidden = false; g.$('wkhint').textContent = g.touch ? 'Pad to walk, drag to look around' : 'W A S D or arrows to walk, drag to look around, Shift to run';

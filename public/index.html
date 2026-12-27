@@ -121,6 +121,7 @@ details{margin-top:16px}summary{font-weight:700;cursor:pointer;padding:6px 0}
 .pin{position:fixed;left:0;top:0;width:34px;height:34px;min-height:0;padding:0;margin:0;display:grid;place-items:center;--t:var(--blue);pointer-events:auto;transition:none}.pin.fire,.pin.road{--c:var(--red);--t:#fff}
 .pin::before{background-size:50% 5px}
 
+.feast{position:fixed;left:0;top:0;pointer-events:auto;--c:var(--yellow);min-height:0;padding:5px 12px 6px;font-size:15px;white-space:nowrap}.photo .feast{display:none}#smenu input[type=range]{width:120px}
 /* ---- views ---- */
 #vmenu button{display:flex;align-items:center;gap:10px;text-align:left}#vmenu kbd{margin-left:auto;font:inherit;font-size:13px;font-weight:500;color:var(--soft)}#swx,#pad,#wkhint,#walkbar{display:none}
 .walk :is(#bar,#dock,#left,#right,#guide,#visitbar,#world,.menu,.pin),.photo :is(#bar,#dock,#left,#right,#guide,#visitbar,#world,.menu,.pin,.flag,#info,#walkbar,#wkhint),.walk #info .row button:not([data-x=close]),.check #left{display:none!important}
@@ -191,7 +192,8 @@ details{margin-top:16px}summary{font-weight:700;cursor:pointer;padding:6px 0}
     <label>Nationality<select id="nat"><option value="uz">Uzbek</option><option value="us">American</option><option value="uk">British</option><option value="">Classic</option></select></label>
     <label>Picture quality<select id="q"><option value="3">Best</option><option value="2">High</option><option value="1">Medium</option><option value="0">Fast</option></select></label>
     <label>Miniature lens blur<input id="tilt" type="checkbox" checked></label>
-    <label>Sound<input id="snd" type="checkbox" checked></label>
+    <label>Sounds<input id="snd" type="checkbox" checked></label>
+    <label>Music<input id="mus" type="range" min="0" max="100" step="5" aria-label="Music volume"></label>
     <button id="again">Show first steps</button>
     <button id="leave" class="main">Save and leave</button>
   </div>

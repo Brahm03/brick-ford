@@ -136,7 +136,7 @@ export class Sim {
   // ---- time ----
   step(dt) {                                                 // dt in days
     if (dt <= 0) return; this.effort();
-    this.t += dt; const W = this.W, era = this.e;
+    const day = Math.floor(this.t); this.t += dt; if (Math.floor(this.t) !== day && this.pop >= 20) { if (this.feastDay()) { this.mood(7, 1); this.on('feast', true); } else if (this.feastDay(day)) { const coins = Math.min(500, 40 + this.pop * 2); if (!this.free) this.money += coins; this.on('feast', coins); } } const W = this.W, era = this.e;
     if (this.auto) { this.weatherLeft -= dt; if (this.weatherLeft <= 0) this.changeWeather(); }
     const sum = { water: 0, food: 0, energy: 0, jobs: 0, sales: 0, goods: 0, upkeep: 0, dirtBy: [] };
     const homes = [], pop = this.pop, workers = pop * .55;
@@ -210,6 +210,8 @@ export class Sim {
     }
   }
   ignite(b) { b.fire = .001; this.on('fire', b); }
+  /** One day in every seven is a festival. */
+  feastDay(t = this.t) { return Math.floor(t) % 7 === 5; }
   mood(v, days) { this.mods.push({ v, left: days }); }
 
   // ---- what people ask for ----
